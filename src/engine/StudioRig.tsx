@@ -1,10 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import {
-  Environment,
-  Lightformer,
-  MeshReflectorMaterial,
-} from '@react-three/drei';
+import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { easing } from 'maath';
 import { useSceneStore } from '../store/useSceneStore';
@@ -61,7 +57,8 @@ export function StudioRig() {
     const preset = CAMERA_PRESETS[activeScreen];
     const aspect = size.width / Math.max(1, size.height);
     // Pull back gracefully on narrow/portrait viewports so baseplates never clip
-    const mobileScale = aspect < 1.25 ? Math.min(1.65, 1.28 / Math.max(0.55, aspect)) : 1.0;
+    const mobileScale =
+      aspect < 1.25 ? Math.min(1.65, 1.28 / Math.max(0.55, aspect)) : 1.0;
 
     const px = reducedMotion.current ? 0 : state.pointer.x * 0.55;
     const py = reducedMotion.current ? 0 : state.pointer.y * 0.35;
@@ -101,7 +98,7 @@ export function StudioRig() {
       <fog attach="fog" args={['#14161A', 30, 68]} />
 
       {/* 3-Point Studio Rig */}
-      <ambientLight intensity={0.28} color="#DCE6F5" />
+      <ambientLight intensity={0.32} color="#DCE6F5" />
 
       {/* Warm Key Light (top-left 45°) with crisp PCF shadows */}
       <object3D ref={keyTargetRef} position={[0, 1, -2]} />
@@ -112,7 +109,7 @@ export function StudioRig() {
         intensity={2.45}
         color="#FFF7ED"
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0003}
         shadow-normalBias={0.025}
         shadow-camera-near={2}
@@ -126,19 +123,19 @@ export function StudioRig() {
       {/* Cool Fill Light (right side) */}
       <directionalLight
         position={[24, 9, 14]}
-        intensity={0.78}
+        intensity={0.82}
         color="#DCE8FF"
       />
 
       {/* Crisp Back-Top Rim Light to trace glossy ABS specular edges */}
       <directionalLight
         position={[24, 15, -18]}
-        intensity={1.15}
+        intensity={1.2}
         color="#FFFFFF"
       />
 
       {/* Procedural Studio Softboxes for authentic product-photography stud reflections */}
-      <Environment resolution={256} frames={1}>
+      <Environment resolution={128} frames={1}>
         {/* Main overhead softbox */}
         <Lightformer
           form="rect"
@@ -177,25 +174,20 @@ export function StudioRig() {
         />
       </Environment>
 
-      {/* Reflective Dark Charcoal Studio Cyclorama Floor */}
+      {/* Satin-Gloss Reflective Dark Charcoal Studio Cyclorama Floor */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[24, -0.01, -1]}
         receiveShadow
       >
         <planeGeometry args={[140, 80]} />
-        <MeshReflectorMaterial
-          mirror={0.35}
-          blur={[280, 90]}
-          resolution={512}
-          mixBlur={0.9}
-          mixStrength={0.48}
-          roughness={0.35}
-          depthScale={0.6}
-          minDepthThreshold={0.4}
-          maxDepthThreshold={1.35}
-          color="#14161A"
-          metalness={0.18}
+        <meshPhysicalMaterial
+          color="#16191F"
+          roughness={0.32}
+          metalness={0.2}
+          clearcoat={0.55}
+          clearcoatRoughness={0.28}
+          envMapIntensity={1.2}
         />
       </mesh>
     </>

@@ -18,14 +18,21 @@ export function getBeveledBox(
   height: number,
   depth: number,
   radius = 0.028,
-  segments = 3,
+  segments = 2,
 ): THREE.BufferGeometry {
-  const key = `${width.toFixed(3)}:${height.toFixed(3)}:${depth.toFixed(3)}:${radius.toFixed(3)}:${segments}`;
+  const effectiveSegments = Math.min(segments, 2);
+  const key = `${width.toFixed(3)}:${height.toFixed(3)}:${depth.toFixed(3)}:${radius.toFixed(3)}:${effectiveSegments}`;
   const cached = boxGeoCache.get(key);
   if (cached) return cached;
 
   const safeRadius = Math.min(radius, width * 0.42, height * 0.42, depth * 0.42);
-  const geo = new RoundedBoxGeometry(width, height, depth, segments, safeRadius);
+  const geo = new RoundedBoxGeometry(
+    width,
+    height,
+    depth,
+    effectiveSegments,
+    safeRadius,
+  );
   boxGeoCache.set(key, geo);
   return geo;
 }

@@ -191,17 +191,16 @@ let acrylicMaterial: THREE.MeshPhysicalMaterial | null = null;
 export function getAcrylicMaterial(): THREE.MeshPhysicalMaterial {
   if (acrylicMaterial) return acrylicMaterial;
   acrylicMaterial = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#eef6ff'),
+    color: new THREE.Color('#dceeff'),
     roughness: 0.06,
-    metalness: 0.0,
-    transmission: 0.88,
+    metalness: 0.05,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.36,
+    depthWrite: false,
     ior: 1.49,
-    thickness: 0.35,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
-    envMapIntensity: 1.5,
+    envMapIntensity: 1.85,
   });
   return acrylicMaterial;
 }
