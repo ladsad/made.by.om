@@ -704,7 +704,7 @@ export function CaseStudyScreen() {
 
       {/* Interactive Explode / Assemble Brick Switches next to title */}
       <group
-        position={[2.95, 0.38, -2.92]}
+        position={[3.45, 0.38, -2.92]}
         onPointerOver={(e) => {
           e.stopPropagation();
           setHoveredLabel(
