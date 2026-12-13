@@ -18,9 +18,9 @@ export function getBeveledBox(
   height: number,
   depth: number,
   radius = 0.028,
-  segments = 2,
+  segments = 1,
 ): THREE.BufferGeometry {
-  const effectiveSegments = Math.min(segments, 2);
+  const effectiveSegments = Math.min(segments, 1);
   const key = `${width.toFixed(3)}:${height.toFixed(3)}:${depth.toFixed(3)}:${radius.toFixed(3)}:${effectiveSegments}`;
   const cached = boxGeoCache.get(key);
   if (cached) return cached;
@@ -56,7 +56,7 @@ export function getSmoothStudGeometry(): THREE.BufferGeometry {
     new THREE.Vector2(r - c * 0.85, h),
     new THREE.Vector2(0, h),
   ];
-  sharedStudGeo = new THREE.LatheGeometry(points, 20);
+  sharedStudGeo = new THREE.LatheGeometry(points, 12);
   sharedStudGeo.computeVertexNormals();
   return sharedStudGeo;
 }

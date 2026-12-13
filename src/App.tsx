@@ -13,7 +13,7 @@ export function App() {
       <div className="canvas-shell">
         <Canvas
           shadows
-          dpr={[1, 2]}
+          dpr={[1, 1.5]}
           camera={{
             fov: 38,
             near: 0.1,

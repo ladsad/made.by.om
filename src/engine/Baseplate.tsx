@@ -82,7 +82,6 @@ export function Baseplate({
         <instancedMesh
           ref={instRef}
           args={[studGeo, material, studPositions.length]}
-          castShadow
           receiveShadow
         />
       )}
