@@ -269,8 +269,8 @@ function RedBoardGameNiche({
     >
       <NicheFrame color="red" dimmed={dimmed} />
 
-      {/* Miniature Hex-Tile Board resting on the inner shelf ledge */}
-      <group position={[0.05, 0.48, -0.45]} rotation={[Math.PI / 2, 0, 0]}>
+      {/* Miniature Hex-Tile Board resting upright on the inner shelf ledge */}
+      <group position={[0.05, 0.56, 0.25]} rotation={[-Math.PI / 2, 0, 0]}>
         {hexCluster.map((h, i) => (
           <mesh
             key={i}
@@ -451,7 +451,7 @@ function BlueKineticToyNiche({
       <NicheFrame color="blue" dimmed={dimmed} />
 
       {/* Mechanical Gear & Lever Assembly on Tan Brick Plinth */}
-      <group position={[0, 0.52, -0.45]} rotation={[Math.PI / 2, 0, 0]}>
+      <group position={[0, 0.56, 0.35]} rotation={[-Math.PI / 2, 0, 0]}>
         {/* Tan Brick Plinth */}
         <mesh
           geometry={getBeveledBox(2.25, 0.34, 0.95, 0.03, 2)}
@@ -595,7 +595,7 @@ function SplitPuzzleNiche({
       <NicheFrame color="yellow" splitRightColor="green" dimmed={dimmed} />
 
       {/* Polyhedral Dice Cluster & Mini Puzzle Cards on Shelf */}
-      <group position={[0, 0.52, -0.45]} rotation={[Math.PI / 2, 0, 0]}>
+      <group position={[0, 0.56, 0.25]} rotation={[-Math.PI / 2, 0, 0]}>
         <group ref={diceGroupRef} position={[-0.1, 0.28, -0.25]}>
           {/* Red D20 */}
           <mesh position={[-0.78, 0.05, 0.08]} rotation={[0.4, 0.6, 0.2]} material={redMat} castShadow>
@@ -680,11 +680,11 @@ export function ProjectShelfScreen() {
       <BrickTextLine
         text="SELECTED WORKS"
         colors={['white']}
-        position={[0, 0.26, -3.72]}
-        cellSize={0.22}
+        position={[0, 0.26, -3.68]}
+        cellSize={0.202}
         height={0.3}
         layers={2}
-        letterGap={0.62}
+        letterGap={0.58}
         align="center"
       />
 

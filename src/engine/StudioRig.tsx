@@ -19,7 +19,7 @@ interface CameraPreset {
 
 const CAMERA_PRESETS: Record<ScreenId, CameraPreset> = {
   hero: {
-    pos: [1.8, 10.6, 12.2],
+    pos: [1.9, 11.4, 13.5],
     target: [0.0, 0.25, 0.2],
   },
   shelf: {

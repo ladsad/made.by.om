@@ -141,7 +141,7 @@ function FannedCardStand() {
 
   return (
     <group
-      position={[4.75, 0.24, 1.85]}
+      position={[5.25, 0.24, 1.85]}
       rotation={[0, -0.32, 0]}
       onPointerOver={(e) => {
         e.stopPropagation();
@@ -358,42 +358,42 @@ export function HeroScreen() {
       </group>
 
       {/* 3D Multi-Layered Voxel ABS Headline: "I DESIGN THINGS YOU PLAY WITH" */}
-      <group position={[-6.4, 0.24, -3.55]}>
+      <group position={[-6.55, 0.24, -3.5]}>
         <BrickTextLine
           text="I DESIGN"
           colors={['red', 'blue', 'yellow', 'white', 'yellow', 'green', 'red']}
-          position={[0.3, 0, 0]}
-          cellSize={0.33}
+          position={[0.25, 0, 0]}
+          cellSize={0.305}
           height={0.44}
           layers={2}
-          letterGap={0.75}
+          letterGap={0.68}
         />
         <BrickTextLine
           text="THINGS"
           colors={['yellow', 'blue', 'red', 'green', 'red', 'white']}
-          position={[0.15, 0, 1.98]}
-          cellSize={0.33}
+          position={[0.12, 0, 1.92]}
+          cellSize={0.305}
           height={0.44}
           layers={2}
-          letterGap={0.85}
+          letterGap={0.78}
         />
         <BrickTextLine
           text="YOU PLAY"
           colors={['blue', 'yellow', 'green', 'white', 'blue', 'yellow', 'red']}
-          position={[0.0, 0, 3.96]}
-          cellSize={0.33}
+          position={[0.0, 0, 3.84]}
+          cellSize={0.305}
           height={0.44}
           layers={2}
-          letterGap={0.7}
+          letterGap={0.54}
         />
         <BrickTextLine
           text="WITH"
           colors={['red', 'green', 'white', 'yellow']}
-          position={[0.05, 0, 5.94]}
-          cellSize={0.33}
+          position={[0.05, 0, 5.76]}
+          cellSize={0.305}
           height={0.44}
           layers={2}
-          letterGap={0.95}
+          letterGap={0.9}
         />
       </group>
 
