@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isSoftwareWebGL } from './gpuDetect';
 
 export type AbsColorKey =
   | 'red'
@@ -150,13 +151,14 @@ function getMicroRoughnessMap(): THREE.CanvasTexture | null {
   return tex;
 }
 
-const materialCache = new Map<string, THREE.MeshPhysicalMaterial>();
+const materialCache = new Map<string, THREE.Material>();
 
 export function getAbsMaterial(
   colorKey: AbsColorKey,
   dimmed = false,
-): THREE.MeshPhysicalMaterial {
-  const cacheKey = `${colorKey}:${dimmed ? 'dim' : 'full'}`;
+): THREE.Material {
+  const software = isSoftwareWebGL();
+  const cacheKey = `${colorKey}:${dimmed ? 'dim' : 'full'}:${software ? 'sw' : 'hw'}`;
   const existing = materialCache.get(cacheKey);
   if (existing) return existing;
 
@@ -166,41 +168,57 @@ export function getAbsMaterial(
     baseColor.multiplyScalar(0.36);
   }
 
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: baseColor,
-    roughness: dimmed ? Math.min(0.55, spec.roughness + 0.18) : spec.roughness,
-    metalness: 0.0,
-    clearcoat: dimmed ? 0.35 : spec.clearcoat,
-    clearcoatRoughness: spec.clearcoatRoughness,
-    ior: spec.ior,
-    reflectivity: 0.9,
-    envMapIntensity: dimmed ? 0.65 : 1.35,
-    roughnessMap: getMicroRoughnessMap(),
-    // Subtle warm/colored sheen to mimic thin-edge subsurface bounce on glossy ABS
-    sheen: colorKey === 'charcoal' || colorKey === 'black' ? 0.05 : 0.18,
-    sheenRoughness: 0.35,
-    sheenColor: baseColor.clone().lerp(new THREE.Color('#ffffff'), 0.35),
-  });
+  const mat: THREE.Material = software
+    ? new THREE.MeshStandardMaterial({
+        color: baseColor,
+        roughness: dimmed
+          ? Math.min(0.6, spec.roughness + 0.2)
+          : spec.roughness + 0.04,
+        metalness: 0.08,
+        envMapIntensity: dimmed ? 0.65 : 1.45,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: baseColor,
+        roughness: dimmed
+          ? Math.min(0.55, spec.roughness + 0.18)
+          : spec.roughness,
+        metalness: 0.0,
+        clearcoat: dimmed ? 0.35 : spec.clearcoat,
+        clearcoatRoughness: spec.clearcoatRoughness,
+        ior: spec.ior,
+        reflectivity: 0.9,
+        envMapIntensity: dimmed ? 0.65 : 1.35,
+        roughnessMap: getMicroRoughnessMap(),
+      });
 
   materialCache.set(cacheKey, mat);
   return mat;
 }
 
-let acrylicMaterial: THREE.MeshPhysicalMaterial | null = null;
+let acrylicMaterial: THREE.Material | null = null;
 
-export function getAcrylicMaterial(): THREE.MeshPhysicalMaterial {
+export function getAcrylicMaterial(): THREE.Material {
   if (acrylicMaterial) return acrylicMaterial;
-  acrylicMaterial = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#dceeff'),
-    roughness: 0.06,
-    metalness: 0.05,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-    ior: 1.49,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 1.85,
-  });
+  acrylicMaterial = isSoftwareWebGL()
+    ? new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#dceeff'),
+        roughness: 0.08,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#dceeff'),
+        roughness: 0.06,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+        ior: 1.49,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        envMapIntensity: 1.85,
+      });
   return acrylicMaterial;
 }

@@ -1,6 +1,7 @@
-import { Suspense } from 'react';
+import { Suspense, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
+import { isSoftwareWebGL } from './engine/gpuDetect';
 import { StudioRig } from './engine/StudioRig';
 import { HeroScreen } from './screens/HeroScreen';
 import { ProjectShelfScreen } from './screens/ProjectShelfScreen';
@@ -8,12 +9,14 @@ import { CaseStudyScreen } from './screens/CaseStudyScreen';
 import { PortfolioHud } from './components/PortfolioHud';
 
 export function App() {
+  const software = useMemo(() => isSoftwareWebGL(), []);
+
   return (
     <main className="app-root">
       <div className="canvas-shell">
         <Canvas
-          shadows
-          dpr={[1, 1.5]}
+          shadows={!software}
+          dpr={software ? 0.75 : [1, 1.75]}
           camera={{
             fov: 38,
             near: 0.1,
@@ -21,7 +24,7 @@ export function App() {
             position: [1.8, 10.6, 12.2],
           }}
           gl={{
-            antialias: true,
+            antialias: !software,
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 1.06,
             powerPreference: 'high-performance',

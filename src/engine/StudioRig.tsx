@@ -181,13 +181,11 @@ export function StudioRig() {
         receiveShadow
       >
         <planeGeometry args={[140, 80]} />
-        <meshPhysicalMaterial
+        <meshStandardMaterial
           color="#16191F"
           roughness={0.32}
-          metalness={0.2}
-          clearcoat={0.55}
-          clearcoatRoughness={0.28}
-          envMapIntensity={1.2}
+          metalness={0.25}
+          envMapIntensity={1.25}
         />
       </mesh>
     </>
