@@ -6,14 +6,22 @@ import { absAudio } from '../audio/absAudio';
 import {
   BRICK_GAP,
   getBeveledBox,
+  getBoxEdgesGeometry,
+  getSmoothStudGeometry,
   STUD_PITCH,
 } from './brickGeometries';
-import { type AbsColorKey, getAbsMaterial } from './materials';
+import {
+  type AbsColorKey,
+  getAbsMaterial,
+  getInkLineMaterial,
+  getStudOutlineMaterial,
+} from './materials';
+
+const NOOP_RAYCAST = () => {};
 
 /**
- * Clean 4x5 (and 5x5 for W/M) block voxel font matching the bold brick typography
- * across Hero ("I DESIGN THINGS YOU PLAY WITH"), Shelf ("SELECTED WORKS"),
- * and Case Study ("HEXA-FOUNDRY").
+ * Clean 4x5 (3x5 for I/T/Y, 5x5 for W/M) block voxel font tuned for crisp
+ * LEGO-manual legibility on bright baseplates.
  */
 const GLYPHS: Record<string, string[]> = {
   A: ['.XX.', 'X..X', 'XXXX', 'X..X', 'X..X'],
@@ -31,11 +39,11 @@ const GLYPHS: Record<string, string[]> = {
   P: ['XXX.', 'X..X', 'XXX.', 'X...', 'X...'],
   R: ['XXX.', 'X..X', 'XXX.', 'X.X.', 'X..X'],
   S: ['.XXX', 'X...', '.XX.', '...X', 'XXX.'],
-  T: ['XXXX', '.XX.', '.XX.', '.XX.', '.XX.'],
+  T: ['XXX', '.X.', '.X.', '.X.', '.X.'],
   U: ['X..X', 'X..X', 'X..X', 'X..X', '.XX.'],
   W: ['X...X', 'X...X', 'X.X.X', 'XX.XX', 'X...X'],
   X: ['X..X', 'X..X', '.XX.', 'X..X', 'X..X'],
-  Y: ['X..X', 'X..X', '.XX.', '.XX.', '.XX.'],
+  Y: ['X.X', 'X.X', '.X.', '.X.', '.X.'],
   '-': ['...', '...', 'XXX', '...', '...'],
   ' ': ['..', '..', '..', '..', '..'],
 };
@@ -45,12 +53,9 @@ interface BrickSegment {
   z: number;
   wUnits: number;
   dUnits: number;
+  cellIndices: number[];
 }
 
-/**
- * Merges horizontal contiguous pixels per row into clean multi-stud ABS tiles
- * so each letter shows authentic physical brick joints rather than uniform cubes.
- */
 function buildSegmentsForGlyph(char: string): {
   segments: BrickSegment[];
   widthCols: number;
@@ -65,13 +70,18 @@ function buildSegmentsForGlyph(char: string): {
     while (c < row.length) {
       if (row[c] === 'X') {
         let end = c;
-        while (end < row.length && row[end] === 'X') end++;
+        const cellIndices: number[] = [];
+        while (end < row.length && row[end] === 'X') {
+          cellIndices.push(end);
+          end++;
+        }
         const len = end - c;
         segments.push({
           x: c + len / 2,
           z: r + 0.5,
           wUnits: len,
           dUnits: 1,
+          cellIndices,
         });
         c = end;
       } else {
@@ -89,6 +99,7 @@ interface BrickLetterProps {
   cellSize: number;
   height: number;
   layers?: number;
+  studded?: boolean;
   interactive?: boolean;
 }
 
@@ -99,6 +110,7 @@ function BrickLetter({
   cellSize,
   height,
   layers = 2,
+  studded = false,
   interactive = true,
 }: BrickLetterProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -106,14 +118,19 @@ function BrickLetter({
 
   const { segments } = useMemo(() => buildSegmentsForGlyph(char), [char]);
   const material = useMemo(() => getAbsMaterial(color), [color]);
+  const studMat = useMemo(() => getStudOutlineMaterial(color), [color]);
+  const studGeo = useMemo(() => getSmoothStudGeometry(), []);
+  const darkEdges = color === 'charcoal' || color === 'black';
+  const lineMat = useMemo(() => getInkLineMaterial(false, darkEdges), [darkEdges]);
 
   const layerH = height / layers;
+  const studScale = Math.min(1, (cellSize * 0.92) / STUD_PITCH);
 
   useFrame((_, delta) => {
     if (!groupRef.current || !interactive) return;
-    const targetY = position[1] + (hovered ? 0.11 : 0);
-    const targetRotX = hovered ? -0.06 : 0;
-    const targetRotZ = hovered ? 0.04 : 0;
+    const targetY = position[1] + (hovered ? 0.08 : 0);
+    const targetRotX = hovered ? -0.04 : 0;
+    const targetRotZ = hovered ? 0.03 : 0;
     easing.damp(groupRef.current.position, 'y', targetY, 0.14, delta);
     easing.damp(groupRef.current.rotation, 'x', targetRotX, 0.14, delta);
     easing.damp(groupRef.current.rotation, 'z', targetRotZ, 0.14, delta);
@@ -150,7 +167,8 @@ function BrickLetter({
           const w = seg.wUnits * cellSize - BRICK_GAP;
           const d = seg.dUnits * cellSize - BRICK_GAP;
           const h = layerH - 0.008;
-          const geo = getBeveledBox(w, h, d, Math.min(0.024, cellSize * 0.11), 2);
+          const geo = getBeveledBox(w, h, d, Math.min(0.014, cellSize * 0.06), 1);
+          const edgesGeo = getBoxEdgesGeometry(w, h, d);
           return (
             <mesh
               key={`${layerIdx}-${segIdx}`}
@@ -163,10 +181,33 @@ function BrickLetter({
               ]}
               castShadow
               receiveShadow
-            />
+            >
+              <lineSegments
+                geometry={edgesGeo}
+                material={lineMat}
+                scale={[1.004, 1.004, 1.004]}
+                raycast={NOOP_RAYCAST}
+              />
+            </mesh>
           );
         }),
       )}
+
+      {studded &&
+        segments.map((seg, segIdx) =>
+          seg.cellIndices.map((colIdx) => (
+            <mesh
+              key={`stud-${segIdx}-${colIdx}`}
+              geometry={studGeo}
+              material={studMat}
+              position={[(colIdx + 0.5) * cellSize, height, seg.z * cellSize]}
+              scale={studScale}
+              castShadow
+              receiveShadow
+              raycast={NOOP_RAYCAST}
+            />
+          )),
+        )}
     </group>
   );
 }
@@ -179,6 +220,7 @@ interface BrickTextLineProps {
   height?: number;
   layers?: number;
   letterGap?: number;
+  studded?: boolean;
   interactive?: boolean;
   align?: 'left' | 'center';
 }
@@ -187,10 +229,11 @@ export function BrickTextLine({
   text,
   colors,
   position = [0, 0, 0],
-  cellSize = STUD_PITCH * 0.65,
-  height = 0.44,
+  cellSize = STUD_PITCH * 0.52,
+  height = 0.24,
   layers = 2,
-  letterGap = 0.75,
+  letterGap = 0.85,
+  studded = false,
   interactive = true,
   align = 'left',
 }: BrickTextLineProps) {
@@ -215,7 +258,7 @@ export function BrickTextLine({
         colorIdx++;
         cursor += widthCols + letterGap;
       } else {
-        cursor += 2.0;
+        cursor += 1.85;
       }
     }
     const totalWidth = Math.max(0, (cursor - letterGap) * cellSize);
@@ -235,6 +278,7 @@ export function BrickTextLine({
           cellSize={cellSize}
           height={height}
           layers={layers}
+          studded={studded}
           interactive={interactive}
         />
       ))}
