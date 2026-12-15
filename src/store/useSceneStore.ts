@@ -9,11 +9,29 @@ import type {
 
 export const SCREEN_ORDER: ScreenId[] = ['hero', 'shelf', 'case-study'];
 
+const TRUCK_STEP_MODES: TruckMode[] = ['flatbed', 'explode', 'crane', 'mixer'];
+const RELICS_STEP_MODES: RelicsMode[] = ['flip', 'deal', 'relics', 'deal'];
+
+function getSynced3dPatch(projectId: string, stepIndex: number): Partial<SceneState> {
+  if (projectId === 'modular-toy-truck') {
+    return { truckMode: TRUCK_STEP_MODES[stepIndex] ?? 'mixer' };
+  }
+  if (projectId === 'museum-of-relics') {
+    return {
+      relicsMode: RELICS_STEP_MODES[stepIndex] ?? 'relics',
+      inspectedRelicIndex: null,
+    };
+  }
+  return { easelRotated: stepIndex % 2 === 1 };
+}
+
 interface SceneState {
   activeScreen: ScreenId;
   activeFilter: ProjectFilter;
   activeProjectId: string;
   activeStepIndex: number;
+  pageTurnDirection: 'next' | 'prev';
+  pageTurnNonce: number;
   truckMode: TruckMode;
   relicsMode: RelicsMode;
   inspectedRelicIndex: number | null;
@@ -42,8 +60,10 @@ export const useSceneStore = create<SceneState>((set, get) => ({
   activeFilter: 'all',
   activeProjectId: 'museum-of-relics',
   activeStepIndex: 0,
-  truckMode: 'mixer',
-  relicsMode: 'relics',
+  pageTurnDirection: 'next',
+  pageTurnNonce: 0,
+  truckMode: 'flatbed',
+  relicsMode: 'flip',
   inspectedRelicIndex: null,
   easelRotated: false,
   audioEnabled: false,
@@ -60,21 +80,35 @@ export const useSceneStore = create<SceneState>((set, get) => ({
     set({
       activeProjectId: id,
       activeStepIndex: 0,
+      pageTurnDirection: 'next',
+      pageTurnNonce: 0,
       activeScreen: 'case-study',
-      inspectedRelicIndex: null,
-      easelRotated: false,
       hoveredLabel: null,
+      ...getSynced3dPatch(id, 0),
     }),
 
-  setStepIndex: (index) =>
+  setStepIndex: (index) => {
+    const clamped = Math.max(0, Math.min(3, index));
+    const current = get().activeStepIndex;
+    if (clamped === current) return;
     set({
-      activeStepIndex: Math.max(0, Math.min(3, index)),
-    }),
+      activeStepIndex: clamped,
+      pageTurnDirection: clamped > current ? 'next' : 'prev',
+      pageTurnNonce: get().pageTurnNonce + 1,
+      ...getSynced3dPatch(get().activeProjectId, clamped),
+    });
+  },
 
   stepManual: (delta) => {
-    const next = Math.max(0, Math.min(3, get().activeStepIndex + delta));
-    if (next !== get().activeStepIndex) {
-      set({ activeStepIndex: next });
+    const current = get().activeStepIndex;
+    const next = Math.max(0, Math.min(3, current + delta));
+    if (next !== current) {
+      set({
+        activeStepIndex: next,
+        pageTurnDirection: delta > 0 ? 'next' : 'prev',
+        pageTurnNonce: get().pageTurnNonce + 1,
+        ...getSynced3dPatch(get().activeProjectId, next),
+      });
     }
   },
 

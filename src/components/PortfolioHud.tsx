@@ -114,10 +114,10 @@ export function PortfolioHud() {
 
       if (state.activeScreen === 'case-study') {
         if (e.key === 'ArrowRight') {
-          absAudio.playClick(1.05);
+          absAudio.playPageTurn('next');
           stepManual(1);
         } else if (e.key === 'ArrowLeft') {
-          absAudio.playClick(0.95);
+          absAudio.playPageTurn('prev');
           stepManual(-1);
         }
         return;

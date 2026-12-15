@@ -7,6 +7,8 @@ export function ManualOverlay() {
   const activeScreen = useSceneStore((s) => s.activeScreen);
   const activeProjectId = useSceneStore((s) => s.activeProjectId);
   const activeStepIndex = useSceneStore((s) => s.activeStepIndex);
+  const pageTurnDirection = useSceneStore((s) => s.pageTurnDirection);
+  const pageTurnNonce = useSceneStore((s) => s.pageTurnNonce);
   const setStepIndex = useSceneStore((s) => s.setStepIndex);
   const stepManual = useSceneStore((s) => s.stepManual);
 
@@ -16,12 +18,29 @@ export function ManualOverlay() {
   const step = project.steps[activeStepIndex] ?? project.steps[0];
 
   return (
-    <div className="manual-overlay" aria-label={`${project.title} Instruction Manual`}>
+    <div
+      className="manual-overlay"
+      aria-label={`${project.title} Instruction Manual`}
+    >
       {/* Subtle Open-Booklet Center Crease (Desktop Only) */}
       <div className="manual-crease" aria-hidden="true" />
 
+      {/* Spine-Hinged Turning Paper Leaf (Non-blocking, Interruptible) */}
+      {pageTurnNonce > 0 && (
+        <div
+          key={`leaf-${pageTurnNonce}`}
+          className={`manual-turn-leaf ${pageTurnDirection === 'next' ? 'flip-next' : 'flip-prev'}`}
+          aria-hidden="true"
+        >
+          <div className="manual-turn-leaf-shadow" />
+        </div>
+      )}
+
       {/* Right Manual Page Content Printed Directly on #CFE0EE Paper */}
-      <section className="manual-page-right">
+      <section
+        key={`${activeProjectId}-${pageTurnNonce}`}
+        className={`manual-page-right ${pageTurnNonce === 0 ? 'manual-unfold' : `manual-reveal-${pageTurnDirection}`}`}
+      >
         <div className="manual-step-header">
           <div className="manual-step-title-col">
             <span className="manual-step-number">{step.stepNumber}</span>
@@ -84,7 +103,7 @@ export function ManualOverlay() {
           disabled={activeStepIndex === 0}
           aria-label="Previous step"
           onClick={() => {
-            absAudio.playClick(0.95);
+            absAudio.playPageTurn('prev');
             stepManual(-1);
           }}
         >
@@ -99,7 +118,8 @@ export function ManualOverlay() {
               className={`manual-num-btn ${idx === activeStepIndex ? 'active' : ''}`}
               aria-current={idx === activeStepIndex ? 'step' : undefined}
               onClick={() => {
-                absAudio.playClick(1.05);
+                if (idx === activeStepIndex) return;
+                absAudio.playPageTurn(idx > activeStepIndex ? 'next' : 'prev');
                 setStepIndex(idx);
               }}
             >
@@ -114,7 +134,7 @@ export function ManualOverlay() {
           disabled={activeStepIndex === project.steps.length - 1}
           aria-label="Next step"
           onClick={() => {
-            absAudio.playClick(1.05);
+            absAudio.playPageTurn('next');
             stepManual(1);
           }}
         >
