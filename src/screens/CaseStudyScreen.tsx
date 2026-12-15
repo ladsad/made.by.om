@@ -4,649 +4,355 @@ import * as THREE from 'three';
 import { easing } from 'maath';
 import { absAudio } from '../audio/absAudio';
 import {
-  CASE_STUDY_METRICS,
-  CASE_STUDY_TIMELINE,
-  type TimelineStage,
+  getProjectById,
+  type ProjectItem,
+  type RelicsMode,
+  type TruckMode,
 } from '../data/portfolioData';
 import { useSceneStore } from '../store/useSceneStore';
 import { Baseplate } from '../engine/Baseplate';
-import { BrickTextLine } from '../engine/BrickText';
+import { InkBrick, InkMesh } from '../engine/InkBrick';
 import {
-  getAbstractPawnGeometry,
   getBeveledBox,
-  getBeveledHexGeometry,
+  getBoxEdgesGeometry,
+  getCylinderGeometry,
   getSmoothStudGeometry,
 } from '../engine/brickGeometries';
 import {
-  type AbsColorKey,
   getAbsMaterial,
-  getAcrylicMaterial,
+  getInkLineMaterial,
+  getStudOutlineMaterial,
 } from '../engine/materials';
-import { getDiceMaterials } from '../engine/proceduralTextures';
+import {
+  getPrintedTileTexture,
+  getProjectPlaqueTexture,
+  getProjectThumbnailTexture,
+  getRelicCardTexture,
+  getRelicsBoxTexture,
+  type RelicCardVariant,
+} from '../engine/proceduralTextures';
 import { SCREEN_CENTERS } from '../engine/StudioRig';
 
-interface HexPieceConfig {
-  id: string;
-  x: number;
-  z: number;
-  color: AbsColorKey;
-  baseLift: number;
-  explodeLift: number;
+const NOOP_RAYCAST = () => {};
+
+interface ManualTileProps {
+  position: [number, number, number];
+  width: number;
+  depth?: number;
   label: string;
+  active: boolean;
+  hoverLabel: string;
+  onClick: () => void;
 }
 
-const HEX_PIECES: HexPieceConfig[] = [
-  { id: 'h-center', x: 0.0, z: 0.0, color: 'yellow', baseLift: 0.28, explodeLift: 1.05, label: 'Solar Core Hex — Central Foundry Tile' },
-  { id: 'h-top-left', x: -1.12, z: -0.98, color: 'red', baseLift: 0.44, explodeLift: 1.48, label: 'Forge Hex — Primary Resource Producer' },
-  { id: 'h-top', x: 0.0, z: -0.98, color: 'blue', baseLift: 0.34, explodeLift: 1.25, label: 'Coolant Hex — Flow Conduit Tile' },
-  { id: 'h-top-right', x: 1.12, z: -0.98, color: 'charcoal', baseLift: 0.24, explodeLift: 0.88, label: 'Basalt Hex — Foundry Wall Tile' },
-  { id: 'h-mid-left', x: -1.68, z: 0.0, color: 'red', baseLift: 0.26, explodeLift: 0.92, label: 'Smelter Hex — Secondary Input' },
-  { id: 'h-mid-right', x: 1.68, z: 0.0, color: 'green', baseLift: 0.34, explodeLift: 1.28, label: 'Bio-Alloy Hex — Wildcard Yield' },
-  { id: 'h-bot-left', x: -1.12, z: 0.98, color: 'blue', baseLift: 0.3, explodeLift: 1.12, label: 'Harbor Hex — Trade Scoring Tile' },
-  { id: 'h-bot', x: 0.0, z: 0.98, color: 'red', baseLift: 0.38, explodeLift: 1.38, label: 'Anvil Hex — Multiplier Tile' },
-  { id: 'h-bot-right', x: 1.12, z: 0.98, color: 'yellow', baseLift: 0.28, explodeLift: 0.98, label: 'Vault Hex — Endgame Scoring Tile' },
-  { id: 'h-far-bot', x: 0.56, z: 1.78, color: 'green', baseLift: 0.22, explodeLift: 0.78, label: 'Outpost Hex — Starting Border' },
-];
-
-function ExplodedHexShowcase() {
-  const exploded = useSceneStore((s) => s.exploded);
-  const diceSpinTrigger = useSceneStore((s) => s.diceSpinTrigger);
-  const triggerDiceSpin = useSceneStore((s) => s.triggerDiceSpin);
-  const setComponentCallout = useSceneStore((s) => s.setComponentCallout);
+function ManualActionTile({
+  position,
+  width,
+  depth = 0.72,
+  label,
+  active,
+  hoverLabel,
+  onClick,
+}: ManualTileProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const [hovered, setHovered] = useState(false);
   const setHoveredLabel = useSceneStore((s) => s.setHoveredLabel);
 
-  const hexRefs = useRef<(THREE.Group | null)[]>([]);
-  const diceRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const pawnRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const spinTargets = useRef<[number, number, number][]>([
-    [0.2, 0.4, 0.1],
-    [0.1, 0.8, 0.2],
-    [0.3, 0.2, 0.1],
-  ]);
-  const lastSpinTrigger = useRef(diceSpinTrigger);
+  const height = 0.16;
+  const bgHex = active ? '#D01012' : '#E6ECF2';
+  const textHex = active ? '#F7F8FA' : '#14191F';
 
-  const whiteMat = useMemo(() => getAbsMaterial('white'), []);
-  const lightGrayMat = useMemo(() => getAbsMaterial('lightGray'), []);
-  const acrylicMat = useMemo(() => getAcrylicMaterial(), []);
-  const redMat = useMemo(() => getAbsMaterial('red'), []);
-  const blueMat = useMemo(() => getAbsMaterial('blue'), []);
-  const greenMat = useMemo(() => getAbsMaterial('green'), []);
-  const yellowMat = useMemo(() => getAbsMaterial('yellow'), []);
-  const darkMat = useMemo(() => getAbsMaterial('charcoal'), []);
+  const geo = useMemo(
+    () => getBeveledBox(width, height, depth, 0.012, 1),
+    [width, height, depth],
+  );
+  const edgesGeo = useMemo(
+    () => getBoxEdgesGeometry(width, height, depth),
+    [width, height, depth],
+  );
+  const lineMat = useMemo(() => getInkLineMaterial(false, false), []);
 
-  const hexGeo = useMemo(() => getBeveledHexGeometry(0.56, 0.2, 0.03), []);
-  const studGeo = useMemo(() => getSmoothStudGeometry(), []);
-  const pawnGeo = useMemo(() => getAbstractPawnGeometry(), []);
-  const diceGeo = useMemo(() => new THREE.BoxGeometry(0.62, 0.62, 0.62), []);
-
-  const blackDiceMats = useMemo(() => getDiceMaterials('#1B1E24', '#F2F3F5'), []);
-  const whiteDiceMats = useMemo(() => getDiceMaterials('#F2F3F5', '#1B1E24'), []);
-  const yellowDiceMats = useMemo(() => getDiceMaterials('#F2C200', '#1B1E24'), []);
+  const materials = useMemo(() => {
+    const tex = getPrintedTileTexture(label, bgHex, textHex, {
+      width: 512,
+      height: Math.round(512 * (depth / width)),
+      fontSize: label.length > 6 ? 60 : 68,
+      borderHex: active ? 'rgba(20, 25, 31, 0.55)' : 'rgba(20, 25, 31, 0.22)',
+    });
+    const sideMat = new THREE.MeshPhysicalMaterial({
+      color: bgHex,
+      roughness: 0.24,
+      clearcoat: 0.65,
+    });
+    const topMat = new THREE.MeshPhysicalMaterial({
+      map: tex,
+      roughness: 0.22,
+      clearcoat: 0.65,
+    });
+    return [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+  }, [label, bgHex, textHex, width, depth, active]);
 
   useFrame((_, delta) => {
-    if (lastSpinTrigger.current !== diceSpinTrigger) {
-      lastSpinTrigger.current = diceSpinTrigger;
-      spinTargets.current = spinTargets.current.map(([rx, ry, rz], idx) => [
-        rx + Math.PI * (1 + (idx % 2)),
-        ry + Math.PI * 1.5,
-        rz + Math.PI * 0.5,
-      ]);
-    }
-
-    HEX_PIECES.forEach((h, idx) => {
-      const grp = hexRefs.current[idx];
-      if (!grp) return;
-      const targetY = exploded ? h.explodeLift : h.baseLift;
-      easing.damp(grp.position, 'y', targetY, 0.24, delta);
-    });
-
-    const diceBaseY = [0.95, 0.85, 0.48];
-    const diceExplodeY = [2.15, 1.95, 1.35];
-    diceRefs.current.forEach((mesh, idx) => {
-      if (!mesh) return;
-      const targetY = exploded ? diceExplodeY[idx] : diceBaseY[idx];
-      easing.damp(mesh.position, 'y', targetY, 0.26, delta);
-      easing.damp(mesh.rotation, 'x', spinTargets.current[idx][0], 0.3, delta);
-      easing.damp(mesh.rotation, 'y', spinTargets.current[idx][1], 0.3, delta);
-      easing.damp(mesh.rotation, 'z', spinTargets.current[idx][2], 0.3, delta);
-    });
-
-    const pawnBaseY = [0.5, 0.58, 0.48, 0.14];
-    const pawnExplodeY = [1.85, 1.92, 1.75, 0.95];
-    pawnRefs.current.forEach((mesh, idx) => {
-      if (!mesh) return;
-      const targetY = exploded ? pawnExplodeY[idx] : pawnBaseY[idx];
-      easing.damp(mesh.position, 'y', targetY, 0.24, delta);
-    });
+    if (!groupRef.current) return;
+    const targetY = position[1] + (active ? -0.045 : hovered ? 0.035 : 0);
+    easing.damp(groupRef.current.position, 'y', targetY, 0.12, delta);
   });
-
-  const frameW = 7.45;
-  const frameD = 5.65;
-  const borderT = 0.34;
-  const wallH = 0.42;
-
-  return (
-    <group position={[-3.05, 0.26, 0.98]}>
-      {/* Recessed Light-Gray Tiled Bay Floor */}
-      <mesh
-        geometry={getBeveledBox(frameW - borderT, 0.14, frameD - borderT, 0.02, 2)}
-        material={lightGrayMat}
-        position={[0, 0.07, 0]}
-        receiveShadow
-      />
-
-      {/* Crisp White ABS Raised Frame */}
-      <mesh
-        geometry={getBeveledBox(frameW, wallH, borderT, 0.03, 2)}
-        material={whiteMat}
-        position={[0, wallH / 2, -frameD / 2 + borderT / 2]}
-        castShadow
-        receiveShadow
-      />
-      <mesh
-        geometry={getBeveledBox(frameW, wallH, borderT, 0.03, 2)}
-        material={whiteMat}
-        position={[0, wallH / 2, frameD / 2 - borderT / 2]}
-        castShadow
-        receiveShadow
-      />
-      <mesh
-        geometry={getBeveledBox(borderT, wallH, frameD, 0.03, 2)}
-        material={whiteMat}
-        position={[-frameW / 2 + borderT / 2, wallH / 2, 0]}
-        castShadow
-        receiveShadow
-      />
-      <mesh
-        geometry={getBeveledBox(borderT, wallH, frameD, 0.03, 2)}
-        material={whiteMat}
-        position={[frameW / 2 - borderT / 2, wallH / 2, 0]}
-        castShadow
-        receiveShadow
-      />
-
-      {/* Hex Tiles + Clear Acrylic Risers */}
-      <group position={[0.1, 0.14, -0.1]}>
-        {HEX_PIECES.map((h, idx) => (
-          <group key={h.id}>
-            {/* Clear Acrylic Riser Column */}
-            <mesh
-              position={[h.x, h.baseLift / 2, h.z]}
-              material={acrylicMat}
-              castShadow
-            >
-              <cylinderGeometry args={[0.24, 0.24, Math.max(0.18, h.baseLift), 18]} />
-            </mesh>
-
-            {/* Glossy ABS Hex Tile with Smooth Center Stud */}
-            <group
-              ref={(el) => {
-                hexRefs.current[idx] = el;
-              }}
-              position={[h.x, h.baseLift, h.z]}
-              onPointerOver={(e) => {
-                e.stopPropagation();
-                setHoveredLabel(h.label);
-                document.body.style.cursor = 'pointer';
-              }}
-              onPointerOut={(e) => {
-                e.stopPropagation();
-                setHoveredLabel(null);
-                document.body.style.cursor = 'auto';
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                absAudio.playClick(1.1);
-                setComponentCallout(h.label);
-              }}
-            >
-              <mesh
-                geometry={hexGeo}
-                material={getAbsMaterial(h.color)}
-                castShadow
-                receiveShadow
-              />
-              <mesh
-                geometry={studGeo}
-                material={getAbsMaterial(h.color)}
-                position={[0, 0.2, 0]}
-                castShadow
-              />
-            </group>
-          </group>
-        ))}
-
-        {/* 3 Custom 6-Sided Dice (click to roll & inspect) */}
-        {[
-          { pos: [0.05, 0.95, -0.92] as [number, number, number], mats: blackDiceMats, label: 'Weighted Obsidian Die — 16 mm Action Roll' },
-          { pos: [-0.82, 0.85, 0.12] as [number, number, number], mats: whiteDiceMats, label: 'Ivory Yield Die — Resource Multiplier' },
-          { pos: [1.02, 0.9, -0.58] as [number, number, number], mats: yellowDiceMats, label: 'Solar Modifier Die — Bonus Forge Roll' },
-        ].map((die, idx) => (
-          <mesh
-            key={idx}
-            ref={(el) => {
-              diceRefs.current[idx] = el;
-            }}
-            geometry={diceGeo}
-            material={die.mats}
-            position={die.pos}
-            castShadow
-            receiveShadow
-            onPointerOver={(e) => {
-              e.stopPropagation();
-              setHoveredLabel(`Click to Roll: ${die.label}`);
-              document.body.style.cursor = 'pointer';
-            }}
-            onPointerOut={(e) => {
-              e.stopPropagation();
-              setHoveredLabel(null);
-              document.body.style.cursor = 'auto';
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              absAudio.playSnap();
-              triggerDiceSpin();
-              setComponentCallout(die.label);
-            }}
-          />
-        ))}
-
-        {/* Extra resting black die in foreground-left */}
-        <mesh
-          geometry={diceGeo}
-          material={blackDiceMats}
-          position={[-1.78, 0.31, 1.92]}
-          rotation={[0, 0.45, 0]}
-          castShadow
-        />
-
-        {/* Abstract Turned Geometric Pawns */}
-        <mesh
-          ref={(el) => {
-            pawnRefs.current[0] = el;
-          }}
-          geometry={pawnGeo}
-          material={blueMat}
-          position={[-1.12, 0.5, 0.98]}
-          scale={1.35}
-          castShadow
-        />
-        <mesh
-          ref={(el) => {
-            pawnRefs.current[1] = el;
-          }}
-          geometry={pawnGeo}
-          material={greenMat}
-          position={[0.0, 0.58, 0.1]}
-          scale={1.35}
-          castShadow
-        />
-        <mesh
-          ref={(el) => {
-            pawnRefs.current[2] = el;
-          }}
-          geometry={pawnGeo}
-          material={yellowMat}
-          position={[1.38, 0.48, -0.78]}
-          scale={1.2}
-          castShadow
-        />
-        <mesh
-          ref={(el) => {
-            pawnRefs.current[3] = el;
-          }}
-          geometry={pawnGeo}
-          material={redMat}
-          position={[-2.48, 0.14, 1.25]}
-          scale={1.35}
-          castShadow
-        />
-
-        {/* Accent pyramid & stepped brick markers */}
-        <mesh position={[-2.58, 0.16, -1.25]} material={darkMat} castShadow>
-          <coneGeometry args={[0.24, 0.32, 4]} />
-        </mesh>
-        <mesh
-          geometry={getBeveledBox(0.38, 0.52, 0.46, 0.025, 2)}
-          material={greenMat}
-          position={[2.38, 0.26, 0.85]}
-          castShadow
-        />
-      </group>
-    </group>
-  );
-}
-
-/** Right Column: Metric Bars, Process Timeline, Keypad & Orange CTA */
-function CaseStudyRightColumn() {
-  const activeScreen = useSceneStore((s) => s.activeScreen);
-  const activeTimeline = useSceneStore((s) => s.activeTimeline);
-  const setActiveTimeline = useSceneStore((s) => s.setActiveTimeline);
-  const openModal = useSceneStore((s) => s.openModal);
-  const setHoveredLabel = useSceneStore((s) => s.setHoveredLabel);
-
-  const barRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const ctaRef = useRef<THREE.Group>(null);
-  const [ctaHover, setCtaHover] = useState(false);
-  const [ctaPressed, setCtaPressed] = useState(false);
-
-  const whiteMat = useMemo(() => getAbsMaterial('white'), []);
-  const charcoalMat = useMemo(() => getAbsMaterial('charcoal'), []);
-  const lightGrayMat = useMemo(() => getAbsMaterial('lightGray'), []);
-  const orangeMat = useMemo(() => getAbsMaterial('orange'), []);
-  const blueMat = useMemo(() => getAbsMaterial('blue'), []);
-  const yellowMat = useMemo(() => getAbsMaterial('yellow'), []);
-  const redMat = useMemo(() => getAbsMaterial('red'), []);
-  const greenMat = useMemo(() => getAbsMaterial('green'), []);
-
-  // Animate vertical metric bars upward smoothly when Case Study screen becomes active
-  useFrame((_, delta) => {
-    const isVisible = activeScreen === 'case-study';
-    CASE_STUDY_METRICS.forEach((metric, idx) => {
-      const mesh = barRefs.current[idx];
-      if (!mesh) return;
-      const targetScaleZ = isVisible ? metric.value / 100 : 0.08;
-      easing.damp(mesh.scale, 'z', targetScaleZ, 0.35 + idx * 0.06, delta);
-    });
-    if (ctaRef.current) {
-      const targetY = 0.26 + (ctaPressed ? -0.05 : ctaHover ? 0.045 : 0);
-      easing.damp(ctaRef.current.position, 'y', targetY, 0.12, delta);
-    }
-  });
-
-  return (
-    <group position={[3.95, 0.26, 0.98]}>
-      {/* TOP-LEFT CARD: Horizontal Spec Bars */}
-      <group position={[-1.42, 0, -1.82]}>
-        <mesh
-          geometry={getBeveledBox(2.55, 0.18, 2.02, 0.03, 2)}
-          material={whiteMat}
-          position={[0, 0.09, 0]}
-          castShadow
-          receiveShadow
-        />
-        {/* Header dark bar */}
-        <mesh
-          geometry={getBeveledBox(1.15, 0.1, 0.18, 0.02, 2)}
-          material={charcoalMat}
-          position={[-0.48, 0.22, -0.68]}
-          castShadow
-        />
-        {/* 4 horizontal progress tracks */}
-        {[
-          { z: -0.25, w: 0.95, color: redMat },
-          { z: 0.12, w: 1.55, color: blueMat },
-          { z: 0.49, w: 1.32, color: redMat },
-          { z: 0.84, w: 1.68, color: greenMat },
-        ].map((row, i) => (
-          <group key={i} position={[0, 0.21, row.z]}>
-            <mesh
-              geometry={getBeveledBox(2.05, 0.06, 0.18, 0.015, 2)}
-              material={lightGrayMat}
-              position={[0, 0, 0]}
-            />
-            <mesh
-              geometry={getBeveledBox(row.w, 0.11, 0.18, 0.02, 2)}
-              material={row.color}
-              position={[-1.02 + row.w / 2, 0.03, 0]}
-              castShadow
-            />
-          </group>
-        ))}
-      </group>
-
-      {/* TOP-RIGHT CARD: Vertical 4-Color Stacked-Brick Metric Bars */}
-      <group position={[1.42, 0, -1.82]}>
-        <mesh
-          geometry={getBeveledBox(2.55, 0.18, 2.02, 0.03, 2)}
-          material={whiteMat}
-          position={[0, 0.09, 0]}
-          castShadow
-          receiveShadow
-        />
-        <mesh
-          geometry={getBeveledBox(1.15, 0.1, 0.18, 0.02, 2)}
-          material={charcoalMat}
-          position={[-0.48, 0.22, -0.68]}
-          castShadow
-        />
-        {CASE_STUDY_METRICS.map((metric, idx) => {
-          const x = -0.82 + idx * 0.54;
-          const maxLen = 1.32;
-          return (
-            <group key={metric.id} position={[x, 0.26, 0.78]}>
-              <mesh
-                ref={(el) => {
-                  barRefs.current[idx] = el;
-                }}
-                geometry={getBeveledBox(0.36, 0.24, maxLen, 0.025, 2)}
-                material={getAbsMaterial(metric.colorKey)}
-                position={[0, 0, -maxLen / 2]}
-                castShadow
-                receiveShadow
-                onPointerOver={(e) => {
-                  e.stopPropagation();
-                  setHoveredLabel(`${metric.label}: ${metric.displayValue}`);
-                  absAudio.playHoverTick();
-                }}
-                onPointerOut={(e) => {
-                  e.stopPropagation();
-                  setHoveredLabel(null);
-                }}
-              />
-            </group>
-          );
-        })}
-      </group>
-
-      {/* MIDDLE CARD: 3-Node Interactive Process Timeline (SKETCH -> MOLD -> PLAYTEST) */}
-      <group position={[0, 0, 0.24]}>
-        <mesh
-          geometry={getBeveledBox(5.38, 0.18, 1.56, 0.03, 2)}
-          material={whiteMat}
-          position={[0, 0.09, 0]}
-          castShadow
-          receiveShadow
-        />
-        <mesh
-          geometry={getBeveledBox(1.35, 0.1, 0.18, 0.02, 2)}
-          material={charcoalMat}
-          position={[-1.78, 0.22, -0.45]}
-          castShadow
-        />
-        {/* Connecting colored brick track segments */}
-        <mesh
-          geometry={getBeveledBox(1.55, 0.12, 0.24, 0.02, 2)}
-          material={blueMat}
-          position={[-0.95, 0.23, 0.15]}
-          castShadow
-        />
-        <mesh
-          geometry={getBeveledBox(1.55, 0.12, 0.24, 0.02, 2)}
-          material={yellowMat}
-          position={[0.95, 0.23, 0.15]}
-          castShadow
-        />
-
-        {/* 3 Clickable Process Timeline Stud Nodes */}
-        {CASE_STUDY_TIMELINE.map((node, idx) => {
-          const xPos = idx === 0 ? -1.95 : idx === 1 ? 0.0 : 1.95;
-          const colorKey: AbsColorKey =
-            idx === 0 ? 'red' : idx === 1 ? 'yellow' : 'green';
-          const isSelected = activeTimeline === node.id;
-          return (
-            <group
-              key={node.id}
-              position={[xPos, isSelected ? 0.34 : 0.26, 0.15]}
-              onPointerOver={(e) => {
-                e.stopPropagation();
-                setHoveredLabel(`Timeline: ${node.label} — ${node.title}`);
-                absAudio.playHoverTick();
-                document.body.style.cursor = 'pointer';
-              }}
-              onPointerOut={(e) => {
-                e.stopPropagation();
-                setHoveredLabel(null);
-                document.body.style.cursor = 'auto';
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                absAudio.playClick(1.1);
-                setActiveTimeline(node.id as TimelineStage);
-              }}
-            >
-              <mesh material={getAbsMaterial(colorKey)} castShadow receiveShadow>
-                <cylinderGeometry args={[0.24, 0.26, 0.22, 24]} />
-              </mesh>
-              {/* Subtle white indicator plate underneath */}
-              <mesh
-                geometry={getBeveledBox(0.95, 0.06, 0.14, 0.015, 2)}
-                material={isSelected ? charcoalMat : lightGrayMat}
-                position={[0, -0.06, 0.42]}
-              />
-            </group>
-          );
-        })}
-      </group>
-
-      {/* BOTTOM CARD: Spec Keypad Grid + Glossy Orange CTA Brick ("PLAYTEST NOTES ->") */}
-      <group position={[0, 0, 2.02]}>
-        <mesh
-          geometry={getBeveledBox(5.38, 0.18, 1.56, 0.03, 2)}
-          material={whiteMat}
-          position={[0, 0.09, 0]}
-          castShadow
-          receiveShadow
-        />
-        {/* Left header & tactile keypad tile grid */}
-        <mesh
-          geometry={getBeveledBox(1.25, 0.1, 0.18, 0.02, 2)}
-          material={charcoalMat}
-          position={[-1.82, 0.22, -0.46]}
-          castShadow
-        />
-        {[0, 1, 2].map((row) =>
-          [0, 1, 2, 3, 4, 5].map((col) => (
-            <mesh
-              key={`${row}-${col}`}
-              geometry={getBeveledBox(0.26, 0.08, 0.18, 0.015, 2)}
-              material={(row + col) % 5 === 0 ? charcoalMat : lightGrayMat}
-              position={[-2.28 + col * 0.34, 0.21, -0.08 + row * 0.26]}
-              castShadow
-            />
-          )),
-        )}
-
-        {/* Right Glossy Orange CTA Brick with White Chevron ">" */}
-        <group
-          ref={ctaRef}
-          position={[1.25, 0.26, 0.06]}
-          onPointerOver={(e) => {
-            e.stopPropagation();
-            setCtaHover(true);
-            setHoveredLabel('PLAYTEST NOTES → Read DTU Session Logs');
-            absAudio.playHoverTick();
-            document.body.style.cursor = 'pointer';
-          }}
-          onPointerOut={(e) => {
-            e.stopPropagation();
-            setCtaHover(false);
-            setCtaPressed(false);
-            setHoveredLabel(null);
-            document.body.style.cursor = 'auto';
-          }}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            setCtaPressed(true);
-            absAudio.playClick(0.95);
-          }}
-          onPointerUp={(e) => {
-            e.stopPropagation();
-            setCtaPressed(false);
-            absAudio.playSnap();
-            openModal('playtest');
-          }}
-        >
-          <mesh
-            geometry={getBeveledBox(2.42, 0.22, 1.04, 0.035, 3)}
-            material={orangeMat}
-            castShadow
-            receiveShadow
-          />
-          {/* Raised White Directional Chevron ">" */}
-          <mesh
-            geometry={getBeveledBox(0.42, 0.08, 0.14, 0.015, 2)}
-            material={whiteMat}
-            position={[0.04, 0.13, -0.14]}
-            rotation={[0, -Math.PI / 4, 0]}
-            castShadow
-          />
-          <mesh
-            geometry={getBeveledBox(0.42, 0.08, 0.14, 0.015, 2)}
-            material={whiteMat}
-            position={[0.04, 0.13, 0.14]}
-            rotation={[0, Math.PI / 4, 0]}
-            castShadow
-          />
-        </group>
-      </group>
-    </group>
-  );
-}
-
-export function CaseStudyScreen() {
-  const setScreen = useSceneStore((s) => s.setScreen);
-  const exploded = useSceneStore((s) => s.exploded);
-  const toggleExploded = useSceneStore((s) => s.toggleExploded);
-  const setHoveredLabel = useSceneStore((s) => s.setHoveredLabel);
-
-  const whiteMat = useMemo(() => getAbsMaterial('white'), []);
-  const charcoalMat = useMemo(() => getAbsMaterial('charcoal'), []);
-  const redMat = useMemo(() => getAbsMaterial('red'), []);
-  const greenMat = useMemo(() => getAbsMaterial('green'), []);
-  const yellowMat = useMemo(() => getAbsMaterial('yellow'), []);
-  const lightGrayMat = useMemo(() => getAbsMaterial('lightGray'), []);
-
-  const centerX = SCREEN_CENTERS['case-study'];
-  const tilt = 0.3;
-  const boardHalfH = (18 * 0.5) / 2;
-  const boardCenterY = boardHalfH * Math.cos(tilt) + 0.12;
 
   return (
     <group
-      position={[centerX, boardCenterY, -4.0]}
-      rotation={[Math.PI / 2 - tilt, 0.06, 0]}
+      ref={groupRef}
+      position={position}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        setHoveredLabel(hoverLabel);
+        absAudio.playHoverTick();
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={(e) => {
+        e.stopPropagation();
+        setHovered(false);
+        setHoveredLabel(null);
+        document.body.style.cursor = 'auto';
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        absAudio.playSnap();
+        onClick();
+      }}
     >
-      {/* Main Charcoal Studded Baseplate (30 x 18 studs = 15 x 9 units) */}
-      <Baseplate
-        cols={30}
-        rows={18}
-        thickness={0.26}
-        skipStud={(c, r) =>
-          r <= 1 ||
-          (r >= 5 && r <= 16 && c >= 1 && c <= 15) ||
-          (r >= 5 && r <= 16 && c >= 17 && c <= 28)
-        }
-      />
-
-      {/* Top White Brick Breadcrumb Strip ("<- WORK / HEXA-FOUNDRY") */}
-      <group position={[0, 0.26, -4.16]}>
-        <mesh
-          geometry={getBeveledBox(15.0, 0.36, 0.72, 0.03, 2)}
-          material={whiteMat}
-          position={[0, 0.18, 0]}
-          castShadow
-          receiveShadow
+      <mesh geometry={geo} material={materials} castShadow receiveShadow>
+        <lineSegments
+          geometry={edgesGeo}
+          material={lineMat}
+          scale={[1.003, 1.005, 1.003]}
+          raycast={NOOP_RAYCAST}
         />
-        {/* Clickable Back-to-Work Breadcrumb Tile */}
-        <mesh
-          geometry={getBeveledBox(1.25, 0.12, 0.28, 0.02, 2)}
-          material={charcoalMat}
-          position={[-6.2, 0.4, 0]}
-          castShadow
+      </mesh>
+    </group>
+  );
+}
+
+/** Crisp 3D LEGO-manual directional snap arrow */
+function ManualSnapArrow({
+  position,
+  rotation = [0, 0, 0],
+  visible,
+}: {
+  position: [number, number, number];
+  rotation?: [number, number, number];
+  visible: boolean;
+}) {
+  const redMat = useMemo(() => getAbsMaterial('red'), []);
+  const coneGeo = useMemo(() => new THREE.ConeGeometry(0.13, 0.22, 4), []);
+
+  if (!visible) return null;
+
+  return (
+    <group position={position} rotation={rotation}>
+      <InkBrick size={[0.07, 0.34, 0.07]} position={[0, 0.24, 0]} material={redMat} />
+      <InkMesh
+        edgeKey="snap-arrow-head"
+        geometry={coneGeo}
+        material={redMat}
+        position={[0, 0, 0]}
+        rotation={[Math.PI, Math.PI / 4, 0]}
+      />
+    </group>
+  );
+}
+
+/**
+ * SET 01 — Museum of Relics Interactive 3D Showcase
+ */
+const RELIC_CARDS: { variant: Exclude<RelicCardVariant, 'back'>; title: string }[] = [
+  { variant: 'urn', title: 'Ancient Urn' },
+  { variant: 'mask', title: 'Aztec Mask' },
+  { variant: 'ring', title: 'Ruby Ring' },
+  { variant: 'trex', title: 'T-Rex Fossil' },
+];
+
+function RelicsShowcase() {
+  const relicsMode = useSceneStore((s) => s.relicsMode);
+  const setRelicsMode = useSceneStore((s) => s.setRelicsMode);
+  const inspectedRelicIndex = useSceneStore((s) => s.inspectedRelicIndex);
+  const setInspectedRelicIndex = useSceneStore((s) => s.setInspectedRelicIndex);
+  const setHoveredLabel = useSceneStore((s) => s.setHoveredLabel);
+
+  const cardRefs = useRef<(THREE.Group | null)[]>([]);
+
+  const redMat = useMemo(() => getAbsMaterial('red'), []);
+  const yellowMat = useMemo(() => getAbsMaterial('yellow'), []);
+  const lightGrayMat = useMemo(() => getAbsMaterial('lightGray'), []);
+  const parchmentMat = useMemo(() => getAbsMaterial('parchment'), []);
+  const purpleMat = useMemo(() => getAbsMaterial('purple'), []);
+  const inkLineMat = useMemo(() => getInkLineMaterial(false, false), []);
+  const darkSlateMat = useMemo(() => getAbsMaterial('charcoal'), []);
+
+  const cardGeo = useMemo(() => getBeveledBox(1.18, 1.65, 0.036, 0.008, 1), []);
+  const cardEdges = useMemo(() => getBoxEdgesGeometry(1.18, 1.65, 0.036), []);
+
+  const boxMaterials = useMemo(() => {
+    const front = new THREE.MeshPhysicalMaterial({
+      map: getRelicsBoxTexture('front'),
+      roughness: 0.3,
+      clearcoat: 0.35,
+    });
+    const side = new THREE.MeshPhysicalMaterial({
+      map: getRelicsBoxTexture('side'),
+      roughness: 0.3,
+      clearcoat: 0.35,
+    });
+    const top = new THREE.MeshPhysicalMaterial({
+      map: getRelicsBoxTexture('top'),
+      roughness: 0.3,
+      clearcoat: 0.35,
+    });
+    return [side, side, top, purpleMat, front, front];
+  }, [purpleMat]);
+
+  const cardMaterialSets = useMemo(() => {
+    const backMat = new THREE.MeshPhysicalMaterial({
+      map: getRelicCardTexture('back'),
+      roughness: 0.28,
+      clearcoat: 0.4,
+    });
+    return RELIC_CARDS.map((card) => {
+      const frontMat = new THREE.MeshPhysicalMaterial({
+        map: getRelicCardTexture(card.variant),
+        roughness: 0.28,
+        clearcoat: 0.4,
+      });
+      return [
+        parchmentMat,
+        parchmentMat,
+        parchmentMat,
+        parchmentMat,
+        frontMat,
+        backMat,
+      ];
+    });
+  }, [parchmentMat]);
+
+  useFrame((_, delta) => {
+    cardRefs.current.forEach((grp, idx) => {
+      if (!grp) return;
+      const isInspected = inspectedRelicIndex === idx;
+      let tx = 0;
+      let ty = 0.65;
+      let tz = 0.45;
+      let rx = -0.95;
+      let ry = 0;
+      let rz = 0;
+
+      if (relicsMode === 'deal') {
+        tx = -0.35 + idx * 0.92;
+        ty = 0.32 + idx * 0.015;
+        tz = 0.72 + Math.abs(idx - 1.5) * 0.14;
+        rx = -1.46;
+        ry = 0;
+        rz = (1.5 - idx) * 0.12;
+      } else if (relicsMode === 'flip') {
+        tx = -0.15 + idx * 0.78;
+        ty = 0.68 + idx * 0.02;
+        tz = 0.38 + (idx % 2) * 0.08;
+        rx = -0.95;
+        ry = Math.PI;
+        rz = (1.5 - idx) * 0.1;
+      } else {
+        // 'relics' fanned inspection mode
+        tx = -0.15 + idx * 0.78;
+        ty = 0.85 + (isInspected ? 0.55 : 0);
+        tz = 0.3 + idx * 0.06 + (isInspected ? 0.35 : 0);
+        rx = isInspected ? -0.38 : -0.78;
+        ry = 0;
+        rz = isInspected ? 0 : (1.5 - idx) * 0.11;
+      }
+
+      easing.damp(grp.position, 'x', tx, 0.18, delta);
+      easing.damp(grp.position, 'y', ty, 0.18, delta);
+      easing.damp(grp.position, 'z', tz, 0.18, delta);
+      easing.damp(grp.rotation, 'x', rx, 0.18, delta);
+      easing.damp(grp.rotation, 'y', ry, 0.18, delta);
+      easing.damp(grp.rotation, 'z', rz, 0.18, delta);
+    });
+  });
+
+  // Curved dashed instruction arrow points from tuck box toward cards
+  const arcPoints = useMemo(() => {
+    const pts: { pos: [number, number, number]; rotZ: number }[] = [];
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const x = THREE.MathUtils.lerp(-1.15, 1.05, t);
+      const y = 2.15 + Math.sin(t * Math.PI) * 0.72;
+      const z = THREE.MathUtils.lerp(-0.95, 0.05, t);
+      pts.push({ pos: [x, y, z], rotZ: (0.5 - t) * 0.9 });
+    }
+    return pts;
+  }, []);
+
+  return (
+    <group>
+      {/* Light Bluish Gray 16 x 12 Baseplate */}
+      <Baseplate cols={16} rows={12} thickness={0.24} color="lightGray" />
+
+      {/* Museum of Relics 3D Tuck Box + Open Lid Flap */}
+      <group position={[-2.05, 1.32, -0.95]} rotation={[0, 0.24, 0]}>
+        <InkBrick
+          size={[1.55, 2.16, 0.72]}
+          material={boxMaterials}
+        />
+        {/* Open top tuck lid flap */}
+        <InkBrick
+          size={[1.52, 0.04, 0.68]}
+          position={[0, 1.24, -0.22]}
+          rotation={[-0.48, 0, 0]}
+          material={purpleMat}
+        />
+      </group>
+
+      {/* Dashed Curved Manual Arc Arrow from Box to Cards */}
+      <group>
+        {arcPoints.map((pt, i) => (
+          <InkBrick
+            key={i}
+            size={[0.24, 0.055, 0.055]}
+            position={pt.pos}
+            rotation={[0, -0.35, pt.rotZ]}
+            material={darkSlateMat}
+            darkEdges
+          />
+        ))}
+        <ManualSnapArrow
+          position={[1.22, 1.88, 0.12]}
+          rotation={[0, 0, 0.45]}
+          visible
+        />
+      </group>
+
+      {/* 2 LEGO Brick Excavation Marker Flags */}
+      <group position={[-0.95, 0.24, 1.15]}>
+        <InkBrick size={[0.48, 0.26, 0.48]} position={[0, 0.13, 0]} material={redMat} />
+        <InkBrick size={[0.08, 0.62, 0.08]} position={[0, 0.56, 0]} material={lightGrayMat} />
+        <InkBrick size={[0.52, 0.28, 0.06]} position={[0.28, 0.72, 0]} material={redMat} />
+      </group>
+      <group position={[2.75, 0.24, -1.65]}>
+        <InkBrick size={[0.48, 0.26, 0.48]} position={[0, 0.13, 0]} material={yellowMat} />
+        <InkBrick size={[0.08, 0.62, 0.08]} position={[0, 0.56, 0]} material={lightGrayMat} />
+        <InkBrick size={[0.52, 0.28, 0.06]} position={[0.28, 0.72, 0]} material={yellowMat} />
+      </group>
+
+      {/* 4 Interactive Pixel-Art Relic Cards */}
+      {RELIC_CARDS.map((card, idx) => (
+        <group
+          key={card.variant}
+          ref={(el) => {
+            cardRefs.current[idx] = el;
+          }}
+          position={[0, 0.85, 0.35]}
           onPointerOver={(e) => {
             e.stopPropagation();
-            setHoveredLabel('← Back to Selected Works');
+            setHoveredLabel(`Relic Card: ${card.title} (Click to Inspect)`);
             absAudio.playHoverTick();
             document.body.style.cursor = 'pointer';
           }}
@@ -657,62 +363,321 @@ export function CaseStudyScreen() {
           }}
           onClick={(e) => {
             e.stopPropagation();
-            absAudio.playSnap();
-            setScreen('shelf');
+            absAudio.playClick(1.1);
+            if (relicsMode !== 'relics') {
+              setRelicsMode('relics');
+            }
+            setInspectedRelicIndex(idx);
           }}
+        >
+          <mesh
+            geometry={cardGeo}
+            material={cardMaterialSets[idx]}
+            castShadow
+            receiveShadow
+          >
+            <lineSegments
+              geometry={cardEdges}
+              material={inkLineMat}
+              scale={[1.003, 1.003, 1.003]}
+              raycast={NOOP_RAYCAST}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Front-Edge Pad-Printed Action Tiles (DEAL, RELICS, FLIP) */}
+      {(
+        [
+          { mode: 'deal', label: 'DEAL', x: -2.15, w: 1.75, hover: 'DEAL — Spread Cards Across Baseplate' },
+          { mode: 'relics', label: 'RELICS', x: 0.0, w: 2.0, hover: 'RELICS — Fan & Inspect Relic Artwork' },
+          { mode: 'flip', label: 'FLIP', x: 2.15, w: 1.75, hover: 'FLIP — View Museum of Relics Card Backs' },
+        ] as { mode: RelicsMode; label: string; x: number; w: number; hover: string }[]
+      ).map((btn) => (
+        <ManualActionTile
+          key={btn.mode}
+          position={[btn.x, 0.32, 2.38]}
+          width={btn.w}
+          label={btn.label}
+          active={relicsMode === btn.mode}
+          hoverLabel={btn.hover}
+          onClick={() => setRelicsMode(btn.mode)}
         />
-        <mesh
-          geometry={getBeveledBox(1.15, 0.12, 0.28, 0.02, 2)}
-          material={charcoalMat}
-          position={[-4.55, 0.4, 0]}
-          castShadow
-        />
-        <mesh
-          geometry={getBeveledBox(1.15, 0.12, 0.28, 0.02, 2)}
-          material={lightGrayMat}
-          position={[-2.95, 0.4, 0]}
-          castShadow
-        />
-        {/* Center status bar */}
-        <mesh
-          geometry={getBeveledBox(4.8, 0.08, 0.22, 0.015, 2)}
-          material={charcoalMat}
-          position={[0.6, 0.38, 0]}
-        />
-        {/* Right indicator studs */}
-        <mesh position={[5.2, 0.42, 0]} material={lightGrayMat} castShadow>
-          <cylinderGeometry args={[0.14, 0.14, 0.12, 20]} />
-        </mesh>
-        <mesh position={[5.75, 0.42, 0]} material={redMat} castShadow>
-          <cylinderGeometry args={[0.14, 0.14, 0.12, 20]} />
-        </mesh>
-        <mesh position={[6.35, 0.42, 0]} material={charcoalMat} castShadow>
-          <boxGeometry args={[0.38, 0.14, 0.32]} />
-        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * SET 02 — Modular Toy Truck Interactive 3D Showcase
+ */
+function TruckShowcase() {
+  const truckMode = useSceneStore((s) => s.truckMode);
+  const setTruckMode = useSceneStore((s) => s.setTruckMode);
+
+  const cabRef = useRef<THREE.Group>(null);
+  const craneRef = useRef<THREE.Group>(null);
+  const mixerGroupRef = useRef<THREE.Group>(null);
+  const mixerSpinRef = useRef<THREE.Group>(null);
+
+  const redMat = useMemo(() => getAbsMaterial('red'), []);
+  const blueMat = useMemo(() => getAbsMaterial('blue'), []);
+  const yellowMat = useMemo(() => getAbsMaterial('yellow'), []);
+  const greenMat = useMemo(() => getAbsMaterial('green'), []);
+  const lightGrayMat = useMemo(() => getAbsMaterial('lightGray'), []);
+  const whiteMat = useMemo(() => getAbsMaterial('white'), []);
+  const charcoalMat = useMemo(() => getAbsMaterial('charcoal'), []);
+
+  const studGeo = useMemo(() => getSmoothStudGeometry(), []);
+  const blueStudMat = useMemo(() => getStudOutlineMaterial('blue'), []);
+  const redStudMat = useMemo(() => getStudOutlineMaterial('red'), []);
+
+  const tireGeo = useMemo(() => getCylinderGeometry(0.32, 0.32, 0.22, 24), []);
+  const hubGeo = useMemo(() => getCylinderGeometry(0.16, 0.16, 0.25, 18), []);
+  const pivotGeo = useMemo(() => getCylinderGeometry(0.24, 0.24, 0.2, 20), []);
+  const pulleyGeo = useMemo(() => getCylinderGeometry(0.25, 0.25, 0.18, 22), []);
+  const pulleyInnerGeo = useMemo(() => getCylinderGeometry(0.12, 0.12, 0.22, 16), []);
+  const drumRingA = useMemo(() => getCylinderGeometry(0.34, 0.44, 0.28, 24), []);
+  const drumRingB = useMemo(() => getCylinderGeometry(0.44, 0.44, 0.28, 24), []);
+  const drumRingC = useMemo(() => getCylinderGeometry(0.44, 0.32, 0.28, 24), []);
+  const drumTipGeo = useMemo(() => getCylinderGeometry(0.16, 0.32, 0.2, 20), []);
+
+  useFrame((_, delta) => {
+    const isExplode = truckMode === 'explode';
+    const hasCrane = truckMode === 'crane' || truckMode === 'mixer' || isExplode;
+    const hasMixer = truckMode === 'mixer' || isExplode;
+
+    if (cabRef.current) {
+      easing.damp(cabRef.current.position, 'x', isExplode ? -0.35 : 0, 0.18, delta);
+      easing.damp(cabRef.current.position, 'y', isExplode ? 0.35 : 0, 0.18, delta);
+    }
+
+    if (craneRef.current) {
+      const targetY = isExplode ? 1.05 : hasCrane ? 0 : 1.85;
+      const targetScale = hasCrane ? 1 : 0.001;
+      easing.damp(craneRef.current.position, 'y', targetY, 0.2, delta);
+      easing.damp(craneRef.current.scale, 'x', targetScale, 0.16, delta);
+      easing.damp(craneRef.current.scale, 'y', targetScale, 0.16, delta);
+      easing.damp(craneRef.current.scale, 'z', targetScale, 0.16, delta);
+    }
+
+    if (mixerGroupRef.current) {
+      const targetY = isExplode ? 0.95 : hasMixer ? 0 : 1.75;
+      const targetX = isExplode ? 0.3 : 0;
+      const targetScale = hasMixer ? 1 : 0.001;
+      easing.damp(mixerGroupRef.current.position, 'y', targetY, 0.2, delta);
+      easing.damp(mixerGroupRef.current.position, 'x', targetX, 0.2, delta);
+      easing.damp(mixerGroupRef.current.scale, 'x', targetScale, 0.16, delta);
+      easing.damp(mixerGroupRef.current.scale, 'y', targetScale, 0.16, delta);
+      easing.damp(mixerGroupRef.current.scale, 'z', targetScale, 0.16, delta);
+    }
+
+    if (mixerSpinRef.current && hasMixer) {
+      mixerSpinRef.current.rotation.y += delta * 0.65;
+    }
+  });
+
+  const showSnapArrows = truckMode === 'explode';
+
+  return (
+    <group>
+      {/* Light Bluish Gray 16 x 12 Baseplate */}
+      <Baseplate cols={16} rows={12} thickness={0.24} color="lightGray" />
+
+      {/* Main Modular Toy Truck Assembly */}
+      <group position={[-0.15, 0.24, -0.35]} scale={1.18}>
+        {/* CHASSIS & WHEELS */}
+        <group>
+          <InkBrick size={[3.65, 0.24, 1.48]} position={[0.15, 0.42, 0]} material={blueMat} />
+          {/* Blue Chassis Studs */}
+          {[0.55, 1.05, 1.55].map((sx) =>
+            [-0.45, 0.45].map((sz) => (
+              <mesh
+                key={`${sx}-${sz}`}
+                geometry={studGeo}
+                material={blueStudMat}
+                position={[sx, 0.54, sz]}
+                castShadow
+                receiveShadow
+              />
+            )),
+          )}
+          {/* Yellow Side Trim & Light Gray Rear Wheel Arches */}
+          <InkBrick size={[0.85, 0.18, 1.52]} position={[-0.35, 0.56, 0]} material={yellowMat} />
+          <InkBrick size={[1.48, 0.2, 1.56]} position={[1.0, 0.62, 0]} material={lightGrayMat} />
+          {/* Rear Bumper */}
+          <InkBrick size={[0.18, 0.24, 1.42]} position={[1.95, 0.42, 0]} material={blueMat} />
+
+          {/* 6 Rubber Tires + Light Gray Hubs */}
+          {[
+            [-1.1, 0.32, -0.78],
+            [-1.1, 0.32, 0.78],
+            [0.62, 0.32, -0.78],
+            [0.62, 0.32, 0.78],
+            [1.36, 0.32, -0.78],
+            [1.36, 0.32, 0.78],
+          ].map(([wx, wy, wz], i) => (
+            <group key={i} position={[wx, wy, wz]} rotation={[Math.PI / 2, 0, 0]}>
+              <InkMesh edgeKey="truck-tire" geometry={tireGeo} material={charcoalMat} darkEdges />
+              <InkMesh edgeKey="truck-hub" geometry={hubGeo} material={lightGrayMat} />
+            </group>
+          ))}
+        </group>
+
+        {/* RED CAB MODULE */}
+        <group ref={cabRef}>
+          <InkBrick size={[1.2, 0.44, 1.4]} position={[-1.08, 0.76, 0]} material={redMat} />
+          <InkBrick size={[0.16, 0.24, 1.18]} position={[-1.68, 0.68, 0]} material={charcoalMat} darkEdges />
+          <InkBrick size={[0.14, 0.2, 0.24]} position={[-1.68, 0.68, -0.45]} material={yellowMat} />
+          <InkBrick size={[0.14, 0.2, 0.24]} position={[-1.68, 0.68, 0.45]} material={yellowMat} />
+          {/* Green Cab Bulkhead + Yellow Seat */}
+          <InkBrick size={[0.2, 0.84, 1.32]} position={[-0.58, 1.32, 0]} material={greenMat} />
+          <InkBrick size={[0.42, 0.36, 0.75]} position={[-0.95, 1.12, 0]} material={yellowMat} />
+          {/* Front Windshield Pillars & Roof */}
+          <InkBrick size={[0.18, 0.68, 0.18]} position={[-1.48, 1.3, -0.56]} material={redMat} />
+          <InkBrick size={[0.18, 0.68, 0.18]} position={[-1.48, 1.3, 0.56]} material={redMat} />
+          <InkBrick size={[0.96, 0.2, 1.36]} position={[-1.04, 1.72, 0]} material={redMat} />
+          {[-1.22, -0.82].map((sx) =>
+            [-0.36, 0.36].map((sz) => (
+              <mesh
+                key={`cab-stud-${sx}-${sz}`}
+                geometry={studGeo}
+                material={redStudMat}
+                position={[sx, 1.82, sz]}
+                castShadow
+                receiveShadow
+              />
+            )),
+          )}
+        </group>
+
+        {/* CRANE MODULE */}
+        <group ref={craneRef}>
+          <InkBrick size={[0.38, 0.18, 0.48]} position={[-0.22, 0.62, -0.2]} material={lightGrayMat} />
+          <InkBrick size={[0.26, 1.55, 0.26]} position={[-0.22, 1.44, -0.2]} material={blueMat} />
+          {/* Red Swivel Joint */}
+          <InkMesh
+            edgeKey="truck-pivot"
+            geometry={pivotGeo}
+            material={redMat}
+            position={[-0.22, 2.22, -0.16]}
+            rotation={[Math.PI / 2, 0, 0]}
+          />
+          <InkBrick size={[2.05, 0.2, 0.2]} position={[0.72, 2.25, -0.16]} material={blueMat} />
+          {/* Green Pulley Wheel + White Hook */}
+          <InkMesh
+            edgeKey="truck-pulley"
+            geometry={pulleyGeo}
+            material={greenMat}
+            position={[1.76, 2.24, -0.08]}
+            rotation={[Math.PI / 2, 0, 0]}
+          />
+          <InkMesh
+            edgeKey="truck-pulley-hub"
+            geometry={pulleyInnerGeo}
+            material={yellowMat}
+            position={[1.76, 2.24, -0.08]}
+            rotation={[Math.PI / 2, 0, 0]}
+          />
+          <InkBrick size={[0.1, 0.34, 0.08]} position={[1.76, 1.88, -0.08]} material={whiteMat} />
+          <InkBrick size={[0.26, 0.1, 0.1]} position={[1.68, 1.68, -0.08]} material={whiteMat} />
+        </group>
+
+        {/* STRIPED CEMENT MIXER MODULE */}
+        <group ref={mixerGroupRef}>
+          <InkBrick size={[0.55, 0.22, 0.72]} position={[0.96, 0.78, 0.1]} material={yellowMat} />
+          <group position={[1.05, 1.24, 0.1]} rotation={[0, 0, -0.62]}>
+            <group ref={mixerSpinRef}>
+              <InkMesh edgeKey="drumA" geometry={drumRingA} material={yellowMat} position={[0, -0.38, 0]} />
+              <InkMesh edgeKey="drumB" geometry={drumRingB} material={blueMat} position={[0, -0.1, 0]} />
+              <InkMesh edgeKey="drumB" geometry={drumRingB} material={redMat} position={[0, 0.18, 0]} />
+              <InkMesh edgeKey="drumC" geometry={drumRingC} material={greenMat} position={[0, 0.46, 0]} />
+              <InkMesh edgeKey="drumTip" geometry={drumTipGeo} material={yellowMat} position={[0, 0.7, 0]} />
+            </group>
+          </group>
+        </group>
+
+        {/* Manual-Style Red Snap Direction Arrows in Explode Mode */}
+        <ManualSnapArrow position={[-0.22, 0.92, -0.2]} visible={showSnapArrows} />
+        <ManualSnapArrow position={[1.15, 0.95, 0.1]} visible={showSnapArrows} />
+        <ManualSnapArrow position={[-1.08, 0.65, 0.78]} visible={showSnapArrows} />
       </group>
 
-      {/* Bold Raised White Brick Title: "HEXA-FOUNDRY" */}
-      <BrickTextLine
-        text="HEXA-FOUNDRY"
-        colors={['white']}
-        position={[-6.78, 0.26, -3.45]}
-        cellSize={0.185}
-        height={0.26}
-        layers={2}
-        letterGap={0.55}
-      />
+      {/* 4 Front-Edge Pad-Printed Mode Tiles (FLATBED, CRANE, MIXER, EXPLODE) */}
+      {(
+        [
+          { mode: 'flatbed', label: 'FLATBED', x: -2.65, hover: 'FLATBED — Open Modular Chassis Only' },
+          { mode: 'crane', label: 'CRANE', x: -0.88, hover: 'CRANE — Mount Pulley Crane Boom' },
+          { mode: 'mixer', label: 'MIXER', x: 0.88, hover: 'MIXER — Mount Crane & Rotating Mixer Drum' },
+          { mode: 'explode', label: 'EXPLODE', x: 2.65, hover: 'EXPLODE — Inspect Sub-Assembly Snap Vectors' },
+        ] as { mode: TruckMode; label: string; x: number; hover: string }[]
+      ).map((btn) => (
+        <ManualActionTile
+          key={btn.mode}
+          position={[btn.x, 0.32, 2.38]}
+          width={1.58}
+          label={btn.label}
+          active={truckMode === btn.mode}
+          hoverLabel={btn.hover}
+          onClick={() => setTruckMode(btn.mode)}
+        />
+      ))}
+    </group>
+  );
+}
 
-      {/* Interactive Explode / Assemble Brick Switches next to title */}
+/**
+ * SETS 03–07 — LEGO-Framed Collector Display Easel Showcase
+ */
+function CatalogEaselShowcase({ project }: { project: ProjectItem }) {
+  const easelRotated = useSceneStore((s) => s.easelRotated);
+  const toggleEaselRotated = useSceneStore((s) => s.toggleEaselRotated);
+  const setHoveredLabel = useSceneStore((s) => s.setHoveredLabel);
+  const easelRef = useRef<THREE.Group>(null);
+
+  const frameMat = useMemo(
+    () => getAbsMaterial(project.frameColor),
+    [project.frameColor],
+  );
+  const whiteMat = useMemo(() => getAbsMaterial('white'), []);
+  const darkGrayMat = useMemo(() => getAbsMaterial('darkGray'), []);
+  const redMat = useMemo(() => getAbsMaterial('red'), []);
+  const yellowMat = useMemo(() => getAbsMaterial('yellow'), []);
+
+  const thumbMat = useMemo(() => {
+    const tex = getProjectThumbnailTexture(project.id);
+    return new THREE.MeshPhysicalMaterial({
+      map: tex,
+      roughness: 0.28,
+      clearcoat: 0.4,
+    });
+  }, [project.id]);
+
+  const plaqueMat = useMemo(() => {
+    const tex = getProjectPlaqueTexture(project.setNumber, project.shortTitle, false);
+    return new THREE.MeshPhysicalMaterial({
+      map: tex,
+      roughness: 0.25,
+      clearcoat: 0.45,
+    });
+  }, [project.setNumber, project.shortTitle]);
+
+  useFrame((_, delta) => {
+    if (!easelRef.current) return;
+    easing.damp(easelRef.current.rotation, 'y', easelRotated ? -0.45 : 0.04, 0.18, delta);
+  });
+
+  return (
+    <group>
+      <Baseplate cols={16} rows={12} thickness={0.24} color="lightGray" />
+
+      {/* Angled LEGO-Framed Collector Display Easel */}
       <group
-        position={[3.45, 0.38, -2.92]}
+        ref={easelRef}
+        position={[0, 0.24, -0.35]}
         onPointerOver={(e) => {
           e.stopPropagation();
-          setHoveredLabel(
-            exploded
-              ? 'Click to Assemble Prototype'
-              : 'Click to Explode Prototype Layers',
-          );
-          absAudio.playHoverTick();
+          setHoveredLabel(`${project.setNumber} · ${project.title} (Click to Angle)`);
           document.body.style.cursor = 'pointer';
         }}
         onPointerOut={(e) => {
@@ -722,43 +687,79 @@ export function CaseStudyScreen() {
         }}
         onClick={(e) => {
           e.stopPropagation();
-          absAudio.playSnap();
-          toggleExploded();
+          absAudio.playClick(1.05);
+          toggleEaselRotated();
         }}
       >
-        <mesh
-          geometry={getBeveledBox(0.74, exploded ? 0.12 : 0.2, 0.34, 0.02, 2)}
-          material={redMat}
-          position={[-0.45, 0, 0]}
-          castShadow
-        />
-        <mesh
-          geometry={getBeveledBox(0.74, exploded ? 0.2 : 0.12, 0.34, 0.02, 2)}
-          material={greenMat}
-          position={[0.45, 0, 0]}
-          castShadow
-        />
+        {/* Support Struts */}
+        <InkBrick size={[0.35, 1.4, 0.85]} position={[-1.4, 0.7, -0.55]} material={darkGrayMat} />
+        <InkBrick size={[0.35, 1.4, 0.85]} position={[1.4, 0.7, -0.55]} material={darkGrayMat} />
+
+        {/* Tilted Frame */}
+        <group position={[0, 1.95, 0]} rotation={[-0.22, 0, 0]}>
+          <InkBrick size={[5.0, 0.26, 0.42]} position={[0, 1.72, 0]} material={frameMat} />
+          <InkBrick size={[5.0, 0.26, 0.42]} position={[0, -1.72, 0]} material={frameMat} />
+          <InkBrick size={[0.26, 3.2, 0.42]} position={[-2.37, 0, 0]} material={frameMat} />
+          <InkBrick size={[0.26, 3.2, 0.42]} position={[2.37, 0, 0]} material={frameMat} />
+
+          {/* Artwork Panel */}
+          <InkBrick
+            size={[4.48, 2.38, 0.16]}
+            position={[0, 0.4, -0.05]}
+            material={[whiteMat, whiteMat, whiteMat, whiteMat, thumbMat, whiteMat]}
+          />
+          {/* Title Plaque */}
+          <InkBrick
+            size={[4.48, 0.78, 0.22]}
+            position={[0, -1.2, 0.02]}
+            material={[whiteMat, whiteMat, whiteMat, whiteMat, plaqueMat, whiteMat]}
+          />
+        </group>
       </group>
 
-      {/* Decorative top-right pill bricks matching render */}
-      <mesh
-        geometry={getBeveledBox(1.1, 0.18, 0.4, 0.025, 2)}
-        material={whiteMat}
-        position={[4.75, 0.36, -2.92]}
-        castShadow
-      />
-      <mesh
-        geometry={getBeveledBox(1.1, 0.18, 0.4, 0.025, 2)}
-        material={yellowMat}
-        position={[6.1, 0.36, -2.92]}
-        castShadow
-      />
+      {/* Accent Brick Tokens on Rear-Right Studs */}
+      <InkBrick size={[0.48, 0.28, 0.48]} position={[2.75, 0.38, 1.1]} material={redMat} />
+      <InkBrick size={[0.48, 0.44, 0.48]} position={[3.3, 0.46, 0.7]} material={yellowMat} />
 
-      {/* Left Stage: Exploded Hexa-Foundry Prototype Bay */}
-      <ExplodedHexShowcase />
+      {/* Front-Edge Pad-Printed View Tiles */}
+      <ManualActionTile
+        position={[-1.2, 0.32, 2.38]}
+        width={1.85}
+        label="FRONT"
+        active={!easelRotated}
+        hoverLabel="FRONT — Face Easel Straight On"
+        onClick={() => {
+          if (easelRotated) toggleEaselRotated();
+        }}
+      />
+      <ManualActionTile
+        position={[1.2, 0.32, 2.38]}
+        width={1.85}
+        label="ANGLE"
+        active={easelRotated}
+        hoverLabel="ANGLE — Tilt Easel to Inspect Frame"
+        onClick={() => {
+          if (!easelRotated) toggleEaselRotated();
+        }}
+      />
+    </group>
+  );
+}
 
-      {/* Right Column: Metric Bars, Process Timeline, Keypad & Orange CTA */}
-      <CaseStudyRightColumn />
+export function CaseStudyScreen() {
+  const activeProjectId = useSceneStore((s) => s.activeProjectId);
+  const project = getProjectById(activeProjectId);
+  const centerX = SCREEN_CENTERS['case-study'];
+
+  return (
+    <group position={[centerX - 0.4, 0, 0.15]} rotation={[0, 0.22, 0]}>
+      {project.interactive3d === 'relics' ? (
+        <RelicsShowcase />
+      ) : project.interactive3d === 'truck' ? (
+        <TruckShowcase />
+      ) : (
+        <CatalogEaselShowcase project={project} />
+      )}
     </group>
   );
 }
