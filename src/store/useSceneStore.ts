@@ -2,8 +2,9 @@ import { create } from 'zustand';
 import type {
   ModalType,
   ProjectFilter,
+  RelicsMode,
   ScreenId,
-  TimelineStage,
+  TruckMode,
 } from '../data/portfolioData';
 
 export const SCREEN_ORDER: ScreenId[] = ['hero', 'shelf', 'case-study'];
@@ -11,39 +12,43 @@ export const SCREEN_ORDER: ScreenId[] = ['hero', 'shelf', 'case-study'];
 interface SceneState {
   activeScreen: ScreenId;
   activeFilter: ProjectFilter;
-  exploded: boolean;
-  activeTimeline: TimelineStage;
+  activeProjectId: string;
+  activeStepIndex: number;
+  truckMode: TruckMode;
+  relicsMode: RelicsMode;
+  inspectedRelicIndex: number | null;
+  easelRotated: boolean;
   audioEnabled: boolean;
   activeModal: ModalType;
-  selectedCardId: string | null;
   hoveredLabel: string | null;
-  selectedComponentCallout: string | null;
-  diceSpinTrigger: number;
 
   setScreen: (screen: ScreenId) => void;
-  stepScreen: (delta: 1 | -1) => void;
+  openProject: (id: string) => void;
+  setStepIndex: (index: number) => void;
+  stepManual: (delta: 1 | -1) => void;
   setFilter: (filter: ProjectFilter) => void;
-  toggleExploded: () => void;
-  setActiveTimeline: (stage: TimelineStage) => void;
+  setTruckMode: (mode: TruckMode) => void;
+  setRelicsMode: (mode: RelicsMode) => void;
+  setInspectedRelicIndex: (idx: number | null) => void;
+  toggleEaselRotated: () => void;
   toggleAudio: () => void;
-  openModal: (modal: ModalType, cardId?: string) => void;
+  openModal: (modal: ModalType) => void;
   closeModal: () => void;
   setHoveredLabel: (label: string | null) => void;
-  setComponentCallout: (callout: string | null) => void;
-  triggerDiceSpin: () => void;
 }
 
 export const useSceneStore = create<SceneState>((set, get) => ({
   activeScreen: 'hero',
   activeFilter: 'all',
-  exploded: false,
-  activeTimeline: 'sketch',
-  audioEnabled: false, // Muted by default per locked-in choice
+  activeProjectId: 'museum-of-relics',
+  activeStepIndex: 0,
+  truckMode: 'mixer',
+  relicsMode: 'relics',
+  inspectedRelicIndex: null,
+  easelRotated: false,
+  audioEnabled: false,
   activeModal: null,
-  selectedCardId: null,
   hoveredLabel: null,
-  selectedComponentCallout: null,
-  diceSpinTrigger: 0,
 
   setScreen: (screen) =>
     set({
@@ -51,40 +56,51 @@ export const useSceneStore = create<SceneState>((set, get) => ({
       hoveredLabel: null,
     }),
 
-  stepScreen: (delta) => {
-    const currentIdx = SCREEN_ORDER.indexOf(get().activeScreen);
-    const nextIdx = Math.max(
-      0,
-      Math.min(SCREEN_ORDER.length - 1, currentIdx + delta),
-    );
-    if (nextIdx !== currentIdx) {
-      set({
-        activeScreen: SCREEN_ORDER[nextIdx],
-        hoveredLabel: null,
-      });
+  openProject: (id) =>
+    set({
+      activeProjectId: id,
+      activeStepIndex: 0,
+      activeScreen: 'case-study',
+      inspectedRelicIndex: null,
+      easelRotated: false,
+      hoveredLabel: null,
+    }),
+
+  setStepIndex: (index) =>
+    set({
+      activeStepIndex: Math.max(0, Math.min(3, index)),
+    }),
+
+  stepManual: (delta) => {
+    const next = Math.max(0, Math.min(3, get().activeStepIndex + delta));
+    if (next !== get().activeStepIndex) {
+      set({ activeStepIndex: next });
     }
   },
 
   setFilter: (filter) => set({ activeFilter: filter }),
 
-  toggleExploded: () => set((state) => ({ exploded: !state.exploded })),
+  setTruckMode: (mode) => set({ truckMode: mode }),
 
-  setActiveTimeline: (stage) => set({ activeTimeline: stage }),
+  setRelicsMode: (mode) =>
+    set({
+      relicsMode: mode,
+      inspectedRelicIndex: null,
+    }),
+
+  setInspectedRelicIndex: (idx) =>
+    set({
+      inspectedRelicIndex: get().inspectedRelicIndex === idx ? null : idx,
+    }),
+
+  toggleEaselRotated: () =>
+    set((state) => ({ easelRotated: !state.easelRotated })),
 
   toggleAudio: () => set((state) => ({ audioEnabled: !state.audioEnabled })),
 
-  openModal: (modal, cardId) =>
-    set({
-      activeModal: modal,
-      selectedCardId: cardId ?? get().selectedCardId,
-    }),
+  openModal: (modal) => set({ activeModal: modal }),
 
   closeModal: () => set({ activeModal: null }),
 
   setHoveredLabel: (label) => set({ hoveredLabel: label }),
-
-  setComponentCallout: (callout) => set({ selectedComponentCallout: callout }),
-
-  triggerDiceSpin: () =>
-    set((state) => ({ diceSpinTrigger: state.diceSpinTrigger + 1 })),
 }));
