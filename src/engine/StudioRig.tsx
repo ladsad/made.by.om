@@ -5,12 +5,7 @@ import * as THREE from 'three';
 import { easing } from 'maath';
 import { useSceneStore } from '../store/useSceneStore';
 import type { ScreenId } from '../data/portfolioData';
-
-export const SCREEN_CENTERS: Record<ScreenId, number> = {
-  hero: 0,
-  shelf: 28,
-  'case-study': 56,
-};
+import { SCREEN_CENTERS } from './screenCenters';
 
 interface CameraPreset {
   pos: [number, number, number];
@@ -27,10 +22,10 @@ const CAMERA_PRESETS: Record<ScreenId, CameraPreset> = {
     target: [28.0, 4.35, -3.6],
   },
   'case-study': {
-    // Desktop shifts look target right (+3.55) so the 3D baseplate at x=56
-    // sits cleanly inside the left 55% manual page with zero overlap.
-    pos: [58.6, 9.0, 13.8],
-    target: [59.55, 0.45, 0.1],
+    // Desktop shifts look target right (+4.15) so the entire angled baseplate
+    // sits cleanly inside the left manual page without touching the center crease.
+    pos: [58.3, 10.4, 16.0],
+    target: [59.85, 0.45, 0.2],
   },
 };
 
@@ -53,6 +48,12 @@ export function StudioRig() {
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (keyLightRef.current && keyTargetRef.current) {
+      keyLightRef.current.target = keyTargetRef.current;
+    }
   }, []);
 
   useFrame((state, delta) => {
@@ -120,7 +121,6 @@ export function StudioRig() {
       <object3D ref={keyTargetRef} position={[0, 0.5, -1]} />
       <directionalLight
         ref={keyLightRef}
-        target={keyTargetRef.current ?? undefined}
         position={[-10, 18, 12]}
         intensity={1.95}
         color="#FFFDF8"

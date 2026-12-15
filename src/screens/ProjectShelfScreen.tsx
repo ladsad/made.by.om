@@ -23,7 +23,7 @@ import {
   getProjectPlaqueTexture,
   getProjectThumbnailTexture,
 } from '../engine/proceduralTextures';
-import { SCREEN_CENTERS } from '../engine/StudioRig';
+import { SCREEN_CENTERS } from '../engine/screenCenters';
 
 const NOOP_RAYCAST = () => {};
 
@@ -154,7 +154,7 @@ function FilterTileBrick({
     const tex = getPrintedTileTexture(label, bgHex, textHex, {
       width: 512,
       height: Math.round(512 * (depth / width)),
-      fontSize: label.length > 8 ? 50 : 62,
+      fontSize: label.length <= 4 ? 96 : label.length > 8 ? 50 : 68,
       borderHex: isActive ? 'rgba(20, 25, 31, 0.72)' : 'rgba(20, 25, 31, 0.2)',
     });
     const sideMat = new THREE.MeshPhysicalMaterial({
@@ -164,8 +164,8 @@ function FilterTileBrick({
     });
     const topMat = new THREE.MeshPhysicalMaterial({
       map: tex,
-      roughness: 0.22,
-      clearcoat: 0.65,
+      roughness: 0.36,
+      clearcoat: 0.18,
     });
     return [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
   }, [label, bgHex, textHex, width, depth, isActive]);
@@ -402,8 +402,8 @@ export function ProjectShelfScreen() {
         width={1.55}
         filterKey="all"
         label="ALL"
-        bgHex="#237841"
-        textHex="#F7F8FA"
+        bgHex="#1B8A48"
+        textHex="#FFFFFF"
       />
       <FilterTileBrick
         position={[-1.75, 0.35, -2.72]}

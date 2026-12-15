@@ -31,7 +31,7 @@ import {
   getRelicsBoxTexture,
   type RelicCardVariant,
 } from '../engine/proceduralTextures';
-import { SCREEN_CENTERS } from '../engine/StudioRig';
+import { SCREEN_CENTERS } from '../engine/screenCenters';
 
 const NOOP_RAYCAST = () => {};
 
@@ -246,9 +246,9 @@ function RelicsShowcase() {
       let rz = 0;
 
       if (relicsMode === 'deal') {
-        tx = -0.35 + idx * 0.92;
+        tx = -0.15 + idx * 0.94;
         ty = 0.32 + idx * 0.015;
-        tz = 0.72 + Math.abs(idx - 1.5) * 0.14;
+        tz = 0.62 + Math.abs(idx - 1.5) * 0.14;
         rx = -1.46;
         ry = 0;
         rz = (1.5 - idx) * 0.12;
@@ -330,8 +330,8 @@ function RelicsShowcase() {
         />
       </group>
 
-      {/* 2 LEGO Brick Excavation Marker Flags */}
-      <group position={[-0.95, 0.24, 1.15]}>
+      {/* 2 LEGO Brick Excavation Marker Flags (clear of dealt cards) */}
+      <group position={[-2.85, 0.24, 0.88]}>
         <InkBrick size={[0.48, 0.26, 0.48]} position={[0, 0.13, 0]} material={redMat} />
         <InkBrick size={[0.08, 0.62, 0.08]} position={[0, 0.56, 0]} material={lightGrayMat} />
         <InkBrick size={[0.52, 0.28, 0.06]} position={[0.28, 0.72, 0]} material={redMat} />
@@ -752,7 +752,7 @@ export function CaseStudyScreen() {
   const centerX = SCREEN_CENTERS['case-study'];
 
   return (
-    <group position={[centerX - 0.4, 0, 0.15]} rotation={[0, 0.22, 0]}>
+    <group position={[centerX - 0.8, 0, 0.15]} rotation={[0, 0.22, 0]}>
       {project.interactive3d === 'relics' ? (
         <RelicsShowcase />
       ) : project.interactive3d === 'truck' ? (
