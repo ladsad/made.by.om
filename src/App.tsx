@@ -7,6 +7,7 @@ import { HeroScreen } from './screens/HeroScreen';
 import { ProjectShelfScreen } from './screens/ProjectShelfScreen';
 import { CaseStudyScreen } from './screens/CaseStudyScreen';
 import { PortfolioHud } from './components/PortfolioHud';
+import { ManualOverlay } from './components/ManualOverlay';
 
 export function App() {
   const software = useMemo(() => isSoftwareWebGL(), []);
@@ -16,17 +17,17 @@ export function App() {
       <div className="canvas-shell">
         <Canvas
           shadows={!software}
-          dpr={software ? 0.75 : [1, 1.75]}
+          dpr={software ? 0.8 : [1, 1.75]}
           camera={{
             fov: 38,
             near: 0.1,
-            far: 120,
-            position: [1.8, 10.6, 12.2],
+            far: 140,
+            position: [1.8, 10.6, 12.8],
           }}
           gl={{
             antialias: !software,
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.06,
+            toneMappingExposure: 1.0,
             powerPreference: 'high-performance',
           }}
         >
@@ -40,6 +41,7 @@ export function App() {
       </div>
 
       <PortfolioHud />
+      <ManualOverlay />
     </main>
   );
 }

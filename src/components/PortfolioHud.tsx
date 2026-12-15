@@ -1,65 +1,92 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { absAudio } from '../audio/absAudio';
-import {
-  CASE_STUDY_TIMELINE,
-  DESIGNER_PROFILE,
-  HERO_CARDS,
-  PLAYTEST_NOTES,
-  type ProjectFilter,
-  type ScreenId,
-} from '../data/portfolioData';
-import { SCREEN_ORDER, useSceneStore } from '../store/useSceneStore';
+import { DESIGNER_PROFILE, getProjectById } from '../data/portfolioData';
+import { useSceneStore } from '../store/useSceneStore';
 
-const SCREEN_META: Record<ScreenId, { index: string; label: string }> = {
-  hero: { index: '01', label: 'HERO' },
-  shelf: { index: '02', label: 'SELECTED WORKS' },
-  'case-study': { index: '03', label: 'HEXA-FOUNDRY' },
-};
+function TinyBrickMark() {
+  return (
+    <svg
+      width="18"
+      height="16"
+      viewBox="0 0 18 16"
+      fill="none"
+      aria-hidden="true"
+      className="brand-brick-svg"
+    >
+      <rect x="3" y="1" width="4" height="3" fill="#D01012" stroke="#1C2632" strokeWidth="1.2" />
+      <rect x="11" y="1" width="4" height="3" fill="#D01012" stroke="#1C2632" strokeWidth="1.2" />
+      <rect x="1" y="4" width="16" height="10" fill="#D01012" stroke="#1C2632" strokeWidth="1.3" />
+    </svg>
+  );
+}
 
-const FILTERS: { key: ProjectFilter; label: string; dot: string }[] = [
-  { key: 'all', label: 'ALL', dot: '#1A9948' },
-  { key: 'board-games', label: 'BOARD GAMES', dot: '#D92B2B' },
-  { key: 'toys', label: 'TOYS', dot: '#1B64D0' },
-  { key: 'puzzles', label: 'PUZZLES', dot: '#F2C200' },
-];
+function SpeakerIcon({ enabled }: { enabled: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      {enabled ? (
+        <>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </>
+      ) : (
+        <>
+          <line x1="22" y1="9" x2="16" y2="15" />
+          <line x1="16" y1="9" x2="22" y2="15" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 export function PortfolioHud() {
   const activeScreen = useSceneStore((s) => s.activeScreen);
-  const activeFilter = useSceneStore((s) => s.activeFilter);
-  const exploded = useSceneStore((s) => s.exploded);
-  const activeTimeline = useSceneStore((s) => s.activeTimeline);
+  const activeProjectId = useSceneStore((s) => s.activeProjectId);
   const audioEnabled = useSceneStore((s) => s.audioEnabled);
   const activeModal = useSceneStore((s) => s.activeModal);
-  const selectedCardId = useSceneStore((s) => s.selectedCardId);
   const hoveredLabel = useSceneStore((s) => s.hoveredLabel);
-  const componentCallout = useSceneStore((s) => s.selectedComponentCallout);
 
   const setScreen = useSceneStore((s) => s.setScreen);
-  const stepScreen = useSceneStore((s) => s.stepScreen);
-  const setFilter = useSceneStore((s) => s.setFilter);
-  const toggleExploded = useSceneStore((s) => s.toggleExploded);
-  const setActiveTimeline = useSceneStore((s) => s.setActiveTimeline);
+  const stepManual = useSceneStore((s) => s.stepManual);
   const toggleAudio = useSceneStore((s) => s.toggleAudio);
   const openModal = useSceneStore((s) => s.openModal);
   const closeModal = useSceneStore((s) => s.closeModal);
-  const triggerDiceSpin = useSceneStore((s) => s.triggerDiceSpin);
 
   const [contactSent, setContactSent] = useState(false);
   const [contactError, setContactError] = useState('');
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const lastWheelAt = useRef(0);
 
-  // Scroll-wheel + keyboard navigation between the 3 baseplate screens
+  // Wheel navigation ONLY between hero <-> shelf (prevents overshoot into case-study)
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
-      if (useSceneStore.getState().activeModal) return;
-      const now = performance.now();
-      if (now - lastWheelAt.current < 680) return;
-      if (Math.abs(e.deltaY) < 28 && Math.abs(e.deltaX) < 28) return;
+      const state = useSceneStore.getState();
+      if (state.activeModal) return;
+      if (state.activeScreen === 'case-study') return;
 
-      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      lastWheelAt.current = now;
-      absAudio.playSnap();
-      stepScreen(delta > 0 ? 1 : -1);
+      const now = performance.now();
+      if (now - lastWheelAt.current < 950) return;
+      if (Math.abs(e.deltaY) < 45) return;
+
+      if (e.deltaY > 0 && state.activeScreen === 'hero') {
+        lastWheelAt.current = now;
+        absAudio.playSnap();
+        setScreen('shelf');
+      } else if (e.deltaY < 0 && state.activeScreen === 'shelf') {
+        lastWheelAt.current = now;
+        absAudio.playSnap();
+        setScreen('hero');
+      }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -73,27 +100,39 @@ export function PortfolioHud() {
         return;
       }
 
+      const state = useSceneStore.getState();
       if (e.key === 'Escape') {
-        closeModal();
+        if (state.activeModal) {
+          closeModal();
+        } else if (state.activeScreen === 'case-study') {
+          absAudio.playSnap();
+          setScreen('shelf');
+        }
         return;
       }
-      if (useSceneStore.getState().activeModal) return;
+      if (state.activeModal) return;
 
-      if (e.key === '1') {
-        absAudio.playSnap();
-        setScreen('hero');
-      } else if (e.key === '2') {
-        absAudio.playSnap();
-        setScreen('shelf');
-      } else if (e.key === '3') {
-        absAudio.playSnap();
-        setScreen('case-study');
-      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        absAudio.playSnap();
-        stepScreen(1);
+      if (state.activeScreen === 'case-study') {
+        if (e.key === 'ArrowRight') {
+          absAudio.playClick(1.05);
+          stepManual(1);
+        } else if (e.key === 'ArrowLeft') {
+          absAudio.playClick(0.95);
+          stepManual(-1);
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        if (state.activeScreen === 'hero') {
+          absAudio.playSnap();
+          setScreen('shelf');
+        }
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        absAudio.playSnap();
-        stepScreen(-1);
+        if (state.activeScreen === 'shelf') {
+          absAudio.playSnap();
+          setScreen('hero');
+        }
       }
     };
 
@@ -103,14 +142,16 @@ export function PortfolioHud() {
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [closeModal, setScreen, stepScreen]);
+  }, [closeModal, setScreen, stepManual]);
 
-  const activeTimelineNode =
-    CASE_STUDY_TIMELINE.find((t) => t.id === activeTimeline) ??
-    CASE_STUDY_TIMELINE[0];
+  const project = getProjectById(activeProjectId);
 
-  const selectedCard =
-    HERO_CARDS.find((c) => c.id === selectedCardId) ?? HERO_CARDS[0];
+  const handleCopyEmail = () => {
+    void navigator.clipboard?.writeText(DESIGNER_PROFILE.email);
+    absAudio.playClick(1.1);
+    setCopiedEmail(true);
+    setTimeout(() => setCopiedEmail(false), 2400);
+  };
 
   const handleContactSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -126,262 +167,181 @@ export function PortfolioHud() {
     absAudio.playSnap();
     setContactSent(true);
     e.currentTarget.reset();
-    setTimeout(() => setContactSent(false), 3600);
+    setTimeout(() => setContactSent(false), 3800);
   };
 
   return (
-    <div className="hud-layer" aria-label="Portfolio Navigation and Controls">
-      {/* Screen-reader semantic H1 */}
+    <div className="hud-layer" aria-label="Portfolio Header and Manual Sheets">
       <h1 className="sr-only">
-        {DESIGNER_PROFILE.brand} — {DESIGNER_PROFILE.name}: {DESIGNER_PROFILE.headline}
+        {DESIGNER_PROFILE.brand} — {DESIGNER_PROFILE.name}: {DESIGNER_PROFILE.role}
       </h1>
 
-      {/* TOP BAR */}
-      <header className="hud-header">
-        <div className="hud-brand-group">
-          <button
-            id="brand-home-btn"
-            type="button"
-            className="brand-pill"
-            onClick={() => {
-              absAudio.playSnap();
-              setScreen('hero');
-            }}
-          >
-            <span className="brand-made">made</span>
-            <span className="brand-dot">.</span>
-            <span className="brand-by">by</span>
-            <span className="brand-dot">.</span>
-            <span className="brand-om">om</span>
-          </button>
+      {/* MINIMAL PRINT-MARGIN TOP HEADER */}
+      <header className="manual-topbar">
+        {activeScreen === 'case-study' ? (
+          <>
+            <button
+              id="back-to-sets-btn"
+              type="button"
+              className="topbar-link"
+              onClick={() => {
+                absAudio.playSnap();
+                setScreen('shelf');
+              }}
+            >
+              ← All Sets
+            </button>
 
-          <nav className="screen-rail" aria-label="3D Baseplate Screens">
-            {SCREEN_ORDER.map((id) => {
-              const meta = SCREEN_META[id];
-              const isCurrent = activeScreen === id;
-              return (
-                <button
-                  key={id}
-                  id={`nav-screen-${id}`}
-                  type="button"
-                  className={`rail-btn ${isCurrent ? 'active' : ''}`}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  onClick={() => {
-                    absAudio.playSnap();
-                    setScreen(id);
-                  }}
-                >
-                  <span className="rail-idx">{meta.index}</span>
-                  <span>{meta.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+            <div className="topbar-center-title">
+              <span className="topbar-set-title">
+                {project.setNumber} — {project.title.toUpperCase()}
+              </span>
+            </div>
 
-        <div className="hud-actions">
-          <button
-            id="hud-about-btn"
-            type="button"
-            className="hud-chip"
-            onClick={() => {
-              absAudio.playClick();
-              openModal('about');
-            }}
-          >
-            <span className="dot" style={{ background: '#F2C200' }} />
-            ABOUT
-          </button>
+            <nav className="topbar-nav" aria-label="Primary Navigation">
+              <button
+                type="button"
+                className="topbar-link muted-brand"
+                onClick={() => {
+                  absAudio.playSnap();
+                  setScreen('hero');
+                }}
+              >
+                made.by.om
+              </button>
+              <button
+                id="hud-about-btn"
+                type="button"
+                className="topbar-link"
+                onClick={() => {
+                  absAudio.playClick(1.0);
+                  openModal('about');
+                }}
+              >
+                About
+              </button>
+              <button
+                id="hud-contact-btn"
+                type="button"
+                className="topbar-link"
+                onClick={() => {
+                  absAudio.playClick(0.95);
+                  openModal('contact');
+                }}
+              >
+                Contact
+              </button>
+              <button
+                id="hud-audio-toggle"
+                type="button"
+                className={`sound-icon-btn ${audioEnabled ? 'on' : ''}`}
+                aria-pressed={audioEnabled}
+                aria-label={audioEnabled ? 'Mute brick sound effects' : 'Enable brick sound effects'}
+                title={audioEnabled ? 'Sound On' : 'Sound Off'}
+                onClick={() => {
+                  toggleAudio();
+                  setTimeout(() => absAudio.playClick(1.15), 20);
+                }}
+              >
+                <SpeakerIcon enabled={audioEnabled} />
+              </button>
+            </nav>
+          </>
+        ) : (
+          <>
+            <div className="topbar-brand-col">
+              <button
+                id="brand-home-btn"
+                type="button"
+                className="topbar-brand-btn"
+                onClick={() => {
+                  absAudio.playSnap();
+                  setScreen('hero');
+                }}
+              >
+                <TinyBrickMark />
+                <span className="brand-wordmark">made.by.om</span>
+              </button>
+              <span className="brand-set-stamp">{DESIGNER_PROFILE.setTag}</span>
+            </div>
 
-          <button
-            id="hud-audio-toggle"
-            type="button"
-            className={`hud-chip ${audioEnabled ? 'active' : ''}`}
-            aria-pressed={audioEnabled}
-            onClick={() => {
-              toggleAudio();
-              setTimeout(() => absAudio.playClick(1.15), 20);
-            }}
-          >
-            <span>{audioEnabled ? 'SFX: ON' : 'SFX: OFF'}</span>
-          </button>
-
-          <button
-            id="hud-contact-btn"
-            type="button"
-            className="hud-cta-orange"
-            onClick={() => {
-              absAudio.playClick(0.95);
-              openModal('contact');
-            }}
-          >
-            CONTACT
-          </button>
-        </div>
+            <nav className="topbar-nav" aria-label="Primary Navigation">
+              <button
+                id="nav-work-btn"
+                type="button"
+                className={`topbar-link ${activeScreen === 'shelf' ? 'active' : ''}`}
+                onClick={() => {
+                  absAudio.playSnap();
+                  setScreen('shelf');
+                }}
+              >
+                Work
+              </button>
+              <button
+                id="hud-about-btn"
+                type="button"
+                className="topbar-link"
+                onClick={() => {
+                  absAudio.playClick(1.0);
+                  openModal('about');
+                }}
+              >
+                About
+              </button>
+              <button
+                id="hud-contact-btn"
+                type="button"
+                className="topbar-link"
+                onClick={() => {
+                  absAudio.playClick(0.95);
+                  openModal('contact');
+                }}
+              >
+                Contact
+              </button>
+              <button
+                id="hud-audio-toggle"
+                type="button"
+                className={`sound-icon-btn ${audioEnabled ? 'on' : ''}`}
+                aria-pressed={audioEnabled}
+                aria-label={audioEnabled ? 'Mute brick sound effects' : 'Enable brick sound effects'}
+                title={audioEnabled ? 'Sound On' : 'Sound Off'}
+                onClick={() => {
+                  toggleAudio();
+                  setTimeout(() => absAudio.playClick(1.15), 20);
+                }}
+              >
+                <SpeakerIcon enabled={audioEnabled} />
+              </button>
+            </nav>
+          </>
+        )}
       </header>
 
-      {/* HOVER / COMPONENT INSPECTION TOAST */}
-      {(hoveredLabel || (activeScreen === 'case-study' && componentCallout)) && (
-        <div className="hud-tooltip" role="status" aria-live="polite">
-          <span className="tooltip-stud" />
-          <span>{hoveredLabel ?? componentCallout}</span>
+      {/* SUBTLE PRINTED HOVER CALLOUT (NO BOTTOM BAR, NO DARK GLASS) */}
+      {hoveredLabel && !activeModal && (
+        <div
+          className={`manual-hover-tag ${activeScreen === 'case-study' ? 'left-stage' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {hoveredLabel}
         </div>
       )}
 
-      {/* BOTTOM CONTEXTUAL DOCK */}
-      <footer className="hud-footer">
-        {activeScreen === 'hero' && (
-          <div className="dock-bar">
-            <div className="dock-caption">
-              <strong>{DESIGNER_PROFILE.name}</strong> · {DESIGNER_PROFILE.role}
-            </div>
-            <div className="dock-controls">
-              <span className="dock-hint">Scroll or click bricks to navigate</span>
-              <button
-                id="hero-explore-btn"
-                type="button"
-                className="hud-cta-orange"
-                onClick={() => {
-                  absAudio.playSnap();
-                  setScreen('shelf');
-                }}
-              >
-                EXPLORE WORKS →
-              </button>
-            </div>
-          </div>
-        )}
-
-        {activeScreen === 'shelf' && (
-          <div className="dock-bar">
-            <div className="filter-group" role="group" aria-label="Filter projects">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  id={`filter-${f.key}`}
-                  type="button"
-                  className={`hud-chip ${activeFilter === f.key ? 'active' : ''}`}
-                  aria-pressed={activeFilter === f.key}
-                  onClick={() => {
-                    absAudio.playClick(1.05);
-                    setFilter(f.key);
-                  }}
-                >
-                  <span className="dot" style={{ background: f.dot }} />
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <button
-              id="shelf-case-study-btn"
-              type="button"
-              className="hud-cta-orange"
-              onClick={() => {
-                absAudio.playSnap();
-                setScreen('case-study');
-              }}
-            >
-              VIEW HEXA-FOUNDRY CASE STUDY →
-            </button>
-          </div>
-        )}
-
-        {activeScreen === 'case-study' && (
-          <div className="dock-bar dock-case-study">
-            <div className="dock-controls">
-              <button
-                id="cs-back-btn"
-                type="button"
-                className="hud-chip"
-                onClick={() => {
-                  absAudio.playSnap();
-                  setScreen('shelf');
-                }}
-              >
-                ← WORK
-              </button>
-              <button
-                id="cs-explode-btn"
-                type="button"
-                className={`hud-chip ${exploded ? 'active' : ''}`}
-                aria-pressed={exploded}
-                onClick={() => {
-                  absAudio.playSnap();
-                  toggleExploded();
-                }}
-              >
-                <span
-                  className="dot"
-                  style={{ background: exploded ? '#1A9948' : '#D92B2B' }}
-                />
-                {exploded ? 'ASSEMBLE PROTOTYPE' : 'EXPLODE PROTOTYPE'}
-              </button>
-              <button
-                id="cs-roll-dice-btn"
-                type="button"
-                className="hud-chip"
-                onClick={() => {
-                  absAudio.playSnap();
-                  triggerDiceSpin();
-                }}
-              >
-                ROLL DICE
-              </button>
-            </div>
-
-            {/* Active 3-Node Timeline Callout */}
-            <div className="timeline-hud-card">
-              <div className="timeline-tabs">
-                {CASE_STUDY_TIMELINE.map((node) => (
-                  <button
-                    key={node.id}
-                    id={`timeline-${node.id}`}
-                    type="button"
-                    className={`tl-tab ${activeTimeline === node.id ? 'active' : ''}`}
-                    onClick={() => {
-                      absAudio.playClick(1.1);
-                      setActiveTimeline(node.id);
-                    }}
-                  >
-                    <span className="dot" style={{ background: node.color }} />
-                    {node.label}
-                  </button>
-                ))}
-              </div>
-              <p className="tl-desc">
-                <strong>{activeTimelineNode.title}</strong> ({activeTimelineNode.duration}) —{' '}
-                {activeTimelineNode.description}
-              </p>
-            </div>
-
-            <button
-              id="cs-playtest-notes-btn"
-              type="button"
-              className="hud-cta-orange"
-              onClick={() => {
-                absAudio.playClick(0.95);
-                openModal('playtest');
-              }}
-            >
-              PLAYTEST NOTES →
-            </button>
-          </div>
-        )}
-      </footer>
-
-      {/* TACTILE ABS MODALS */}
+      {/* AUTHENTIC FLAT MANUAL SHEETS: ABOUT & CONTACT */}
       {activeModal && (
         <div
-          className="modal-backdrop"
+          className="manual-sheet-backdrop"
           role="dialog"
           aria-modal="true"
           onClick={closeModal}
         >
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="manual-sheet" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
-              className="modal-close"
-              aria-label="Close dialog"
+              className="manual-sheet-close"
+              aria-label="Close sheet"
               onClick={() => {
                 absAudio.playClick(0.9);
                 closeModal();
@@ -391,130 +351,143 @@ export function PortfolioHud() {
             </button>
 
             {activeModal === 'about' && (
-              <div className="modal-body">
-                <div className="modal-eyebrow">/ ABOUT ME · {DESIGNER_PROFILE.brand}</div>
-                <h2>Beyond the Grid</h2>
-                <p className="modal-sub">{DESIGNER_PROFILE.role} · {DESIGNER_PROFILE.university}</p>
-
-                <div className="stats-row">
-                  {DESIGNER_PROFILE.stats.map((st) => (
-                    <div key={st.label} className="stat-brick">
-                      <span className="stat-num">{st.number}</span>
-                      <span className="stat-lbl">{st.label}</span>
-                    </div>
-                  ))}
+              <div className="sheet-body">
+                <div className="sheet-header-row">
+                  <span className="sheet-step-num">00</span>
+                  <div>
+                    <p className="sheet-kicker">{DESIGNER_PROFILE.setTag}</p>
+                    <h2>Meet the Builder</h2>
+                  </div>
                 </div>
 
-                <div className="bio-paragraphs">
-                  {DESIGNER_PROFILE.bio.map((p, i) => (
-                    <p key={i}>{p}</p>
-                  ))}
+                {/* Spec Grid Styled Like a LEGO Set Info Table */}
+                <div className="set-spec-table">
+                  <div className="spec-cell">
+                    <span className="spec-lbl">BUILDER</span>
+                    <span className="spec-val">{DESIGNER_PROFILE.name}</span>
+                  </div>
+                  <div className="spec-cell">
+                    <span className="spec-lbl">SCHOOL</span>
+                    <span className="spec-val">{DESIGNER_PROFILE.school}</span>
+                  </div>
+                  <div className="spec-cell">
+                    <span className="spec-lbl">FOCUS</span>
+                    <span className="spec-val">{DESIGNER_PROFILE.disciplines}</span>
+                  </div>
+                  <div className="spec-cell">
+                    <span className="spec-lbl">BASE</span>
+                    <span className="spec-val">{DESIGNER_PROFILE.location}</span>
+                  </div>
                 </div>
 
-                <div className="modal-footer-row">
-                  <span className="avail-badge">{DESIGNER_PROFILE.availability}</span>
+                <div className="sheet-about-split">
+                  <div className="builder-portrait-box">
+                    <span className="manual-figure-stamp">BUILDER</span>
+                    <svg viewBox="0 0 120 120" className="builder-placeholder-svg" aria-hidden="true">
+                      <rect x="34" y="24" width="52" height="44" fill="#F5CD2F" stroke="#1C2632" strokeWidth="2.2" />
+                      <rect x="46" y="14" width="28" height="10" fill="#F5CD2F" stroke="#1C2632" strokeWidth="2" />
+                      <circle cx="50" cy="44" r="3" fill="#1C2632" />
+                      <circle cx="70" cy="44" r="3" fill="#1C2632" />
+                      <path d="M50 55 Q60 63 70 55" fill="none" stroke="#1C2632" strokeWidth="2.2" strokeLinecap="round" />
+                      <path d="M26 106 L34 72 H86 L94 106 Z" fill="#D01012" stroke="#1C2632" strokeWidth="2.2" />
+                    </svg>
+                    <span className="portrait-caption">Workshop photo slot (Placeholder)</span>
+                  </div>
+
+                  <div className="sheet-bio">
+                    {DESIGNER_PROFILE.bio.map((p, idx) => (
+                      <p key={idx}>{p}</p>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="sheet-links-row">
                   <button
                     type="button"
-                    className="hud-cta-orange"
+                    className="manual-flat-btn yellow"
+                    onClick={handleCopyEmail}
+                  >
+                    {copiedEmail ? 'Email Copied ✓' : `Copy ${DESIGNER_PROFILE.email}`}
+                  </button>
+                  <button
+                    type="button"
+                    className="manual-flat-btn"
                     onClick={() => {
                       absAudio.playSnap();
                       closeModal();
                       setScreen('shelf');
                     }}
                   >
-                    VIEW SELECTED WORKS →
+                    Browse 7 Sets →
                   </button>
+                </div>
+
+                <div className="sheet-text-links">
+                  {DESIGNER_PROFILE.links.map((lnk) => (
+                    <a
+                      key={lnk.label}
+                      href={lnk.href}
+                      target={lnk.href.startsWith('http') ? '_blank' : undefined}
+                      rel={lnk.href.startsWith('http') ? 'noreferrer' : undefined}
+                      className="sheet-ext-link"
+                    >
+                      {lnk.label} ↗
+                    </a>
+                  ))}
                 </div>
               </div>
             )}
 
             {activeModal === 'contact' && (
-              <div className="modal-body">
-                <div className="modal-eyebrow">/ CONTACT · {DESIGNER_PROFILE.brand}</div>
-                <h2>Let’s Build Something Tactile</h2>
-                <p className="modal-sub">{DESIGNER_PROFILE.availability}</p>
+              <div className="sheet-body">
+                <div className="sheet-header-row">
+                  <span className="sheet-step-num">✉</span>
+                  <div>
+                    <p className="sheet-kicker">PARTS &amp; COLLABORATION REQUEST</p>
+                    <h2>Build Together</h2>
+                  </div>
+                </div>
+                <p className="sheet-sub">{DESIGNER_PROFILE.availability}</p>
 
-                <form className="contact-form" onSubmit={handleContactSubmit} noValidate>
-                  <label className="field">
-                    <span>NAME</span>
-                    <input name="name" type="text" placeholder="Your name" required />
+                <form className="manual-form" onSubmit={handleContactSubmit} noValidate>
+                  <label className="manual-field">
+                    <span>YOUR NAME</span>
+                    <input name="name" type="text" placeholder="Studio or designer name" required />
                   </label>
-                  <label className="field">
+                  <label className="manual-field">
                     <span>EMAIL</span>
                     <input name="email" type="email" placeholder="you@studio.com" required />
                   </label>
-                  <label className="field">
-                    <span>MESSAGE</span>
+                  <label className="manual-field">
+                    <span>PROJECT BRIEF</span>
                     <textarea
                       name="message"
                       rows={4}
-                      placeholder="Tell me about your game, toy, or collaboration idea..."
+                      placeholder="Toy prototype, tabletop card game, or internship inquiry..."
                       required
                     />
                   </label>
 
-                  {contactError && <p className="form-err">{contactError}</p>}
+                  {contactError && <p className="manual-form-err">{contactError}</p>}
                   {contactSent && (
-                    <p className="form-ok">
-                      Message sent! Om will get back to you soon.
+                    <p className="manual-form-ok">
+                      Request logged. Om will reply soon.
                     </p>
                   )}
 
-                  <button type="submit" className="hud-cta-orange">
-                    SEND MESSAGE →
-                  </button>
+                  <div className="sheet-links-row">
+                    <button type="submit" className="manual-flat-btn yellow">
+                      Send Inquiry →
+                    </button>
+                    <button
+                      type="button"
+                      className="manual-flat-btn"
+                      onClick={handleCopyEmail}
+                    >
+                      {copiedEmail ? 'Email Copied ✓' : DESIGNER_PROFILE.email}
+                    </button>
+                  </div>
                 </form>
-              </div>
-            )}
-
-            {activeModal === 'playtest' && (
-              <div className="modal-body">
-                <div className="modal-eyebrow">/ HEXA-FOUNDRY · PLAYTEST LOG</div>
-                <h2>24 Live DTU Tabletop Sessions</h2>
-                <div className="notes-list">
-                  {PLAYTEST_NOTES.map((note) => (
-                    <div key={note.session} className="note-item">
-                      <h3>{note.session}</h3>
-                      <p><strong>Finding:</strong> {note.finding}</p>
-                      <p><strong>Iteration:</strong> {note.fix}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {activeModal === 'card-preview' && (
-              <div className="modal-body">
-                <div className="modal-eyebrow">
-                  / {selectedCard.category.toUpperCase()} · {selectedCard.year}
-                </div>
-                <h2>{selectedCard.title}</h2>
-                <p className="modal-sub">{selectedCard.subtitle}</p>
-                <p className="card-desc">{selectedCard.description}</p>
-                <div className="modal-footer-row">
-                  <button
-                    type="button"
-                    className="hud-chip"
-                    onClick={() => {
-                      absAudio.playSnap();
-                      closeModal();
-                      setScreen('shelf');
-                    }}
-                  >
-                    OPEN PROJECT SHELF
-                  </button>
-                  <button
-                    type="button"
-                    className="hud-cta-orange"
-                    onClick={() => {
-                      absAudio.playSnap();
-                      closeModal();
-                      setScreen('case-study');
-                    }}
-                  >
-                    OPEN HEXA-FOUNDRY CASE STUDY →
-                  </button>
-                </div>
               </div>
             )}
           </div>
