@@ -9,15 +9,17 @@ export const STUD_H = 0.095;
 export const BRICK_GAP = 0.016;
 
 const boxGeoCache = new Map<string, THREE.BufferGeometry>();
+const boxEdgesCache = new Map<string, THREE.EdgesGeometry>();
+const genericEdgesCache = new Map<string, THREE.EdgesGeometry>();
 
 /**
- * Cached micro-beveled RoundedBoxGeometry for crisp ABS specular seams.
+ * Cached micro-beveled RoundedBoxGeometry for crisp LEGO brick edges.
  */
 export function getBeveledBox(
   width: number,
   height: number,
   depth: number,
-  radius = 0.028,
+  radius = 0.012,
   segments = 1,
 ): THREE.BufferGeometry {
   const effectiveSegments = Math.min(segments, 1);
@@ -37,11 +39,48 @@ export function getBeveledBox(
   return geo;
 }
 
+/**
+ * Crisp 12-edge outline geometry derived from BoxGeometry so beveled faces
+ * never create noisy double lines.
+ */
+export function getBoxEdgesGeometry(
+  width: number,
+  height: number,
+  depth: number,
+): THREE.EdgesGeometry {
+  const key = `edges:${width.toFixed(3)}:${height.toFixed(3)}:${depth.toFixed(3)}`;
+  const cached = boxEdgesCache.get(key);
+  if (cached) return cached;
+
+  const box = new THREE.BoxGeometry(width, height, depth);
+  const edges = new THREE.EdgesGeometry(box, 15);
+  box.dispose();
+  boxEdgesCache.set(key, edges);
+  return edges;
+}
+
+/**
+ * Cached EdgesGeometry for arbitrary non-box geometries (cylinders, gears, cones).
+ */
+export function getEdgesForGeometry(
+  key: string,
+  geo: THREE.BufferGeometry,
+  thresholdAngle = 22,
+): THREE.EdgesGeometry {
+  const fullKey = `${key}:${thresholdAngle}`;
+  const cached = genericEdgesCache.get(fullKey);
+  if (cached) return cached;
+
+  const edges = new THREE.EdgesGeometry(geo, thresholdAngle);
+  genericEdgesCache.set(fullKey, edges);
+  return edges;
+}
+
 let sharedStudGeo: THREE.BufferGeometry | null = null;
 
 /**
- * Generic unbranded smooth stud with subtle top chamfer so overhead softboxes
- * trace a clean bright specular ring on every stud.
+ * Generic unbranded smooth stud with subtle top chamfer.
+ * 20 radial segments keep circular manual ink rings crisp in 1 instanced draw call.
  */
 export function getSmoothStudGeometry(): THREE.BufferGeometry {
   if (sharedStudGeo) return sharedStudGeo;
@@ -56,20 +95,39 @@ export function getSmoothStudGeometry(): THREE.BufferGeometry {
     new THREE.Vector2(r - c * 0.85, h),
     new THREE.Vector2(0, h),
   ];
-  sharedStudGeo = new THREE.LatheGeometry(points, 12);
+  sharedStudGeo = new THREE.LatheGeometry(points, 20);
   sharedStudGeo.computeVertexNormals();
   return sharedStudGeo;
 }
 
+const cylGeoCache = new Map<string, THREE.BufferGeometry>();
+
+export function getCylinderGeometry(
+  radiusTop: number,
+  radiusBottom: number,
+  height: number,
+  radialSegments = 24,
+): THREE.BufferGeometry {
+  const key = `cyl:${radiusTop.toFixed(3)}:${radiusBottom.toFixed(3)}:${height.toFixed(3)}:${radialSegments}`;
+  const cached = cylGeoCache.get(key);
+  if (cached) return cached;
+
+  const geo = new THREE.CylinderGeometry(
+    radiusTop,
+    radiusBottom,
+    height,
+    radialSegments,
+  );
+  cylGeoCache.set(key, geo);
+  return geo;
+}
+
 const hexGeoCache = new Map<string, THREE.BufferGeometry>();
 
-/**
- * Beveled hexagonal ABS game tile (flat-topped on XZ plane, extruded upward along Y).
- */
 export function getBeveledHexGeometry(
   radius = 0.56,
   height = 0.22,
-  bevel = 0.032,
+  bevel = 0.022,
 ): THREE.BufferGeometry {
   const key = `hex:${radius.toFixed(3)}:${height.toFixed(3)}:${bevel.toFixed(3)}`;
   const cached = hexGeoCache.get(key);
@@ -90,10 +148,9 @@ export function getBeveledHexGeometry(
     bevelEnabled: true,
     bevelThickness: bevel,
     bevelSize: bevel,
-    bevelSegments: 3,
+    bevelSegments: 2,
     curveSegments: 1,
   });
-  // Orient so hex sits flat on XZ plane with base at y = 0
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, bevel, 0);
   geo.computeVertexNormals();
@@ -103,9 +160,6 @@ export function getBeveledHexGeometry(
 
 const gearGeoCache = new Map<string, THREE.BufferGeometry>();
 
-/**
- * Procedural interlocking spur gear geometry for the Kinetic Desk Toy niche.
- */
 export function getGearGeometry(
   teeth = 12,
   innerRadius = 0.42,
@@ -139,7 +193,6 @@ export function getGearGeometry(
   }
   shape.closePath();
 
-  // Center axle hole
   const hole = new THREE.Path();
   hole.absarc(0, 0, holeRadius, 0, Math.PI * 2, true);
   shape.holes.push(hole);
@@ -147,9 +200,9 @@ export function getGearGeometry(
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thickness,
     bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.015,
-    bevelSegments: 2,
+    bevelThickness: 0.015,
+    bevelSize: 0.012,
+    bevelSegments: 1,
   });
   geo.center();
   geo.computeVertexNormals();
@@ -159,9 +212,6 @@ export function getGearGeometry(
 
 let sharedPawnGeo: THREE.BufferGeometry | null = null;
 
-/**
- * Abstract turned cone/cylinder board-game pawn geometry (unbranded).
- */
 export function getAbstractPawnGeometry(): THREE.BufferGeometry {
   if (sharedPawnGeo) return sharedPawnGeo;
   const pts = [

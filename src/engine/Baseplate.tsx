@@ -2,10 +2,18 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import {
   getBeveledBox,
+  getBoxEdgesGeometry,
   getSmoothStudGeometry,
   STUD_PITCH,
 } from './brickGeometries';
-import { type AbsColorKey, getAbsMaterial } from './materials';
+import {
+  type AbsColorKey,
+  getAbsMaterial,
+  getInkLineMaterial,
+  getStudOutlineMaterial,
+} from './materials';
+
+const NOOP_RAYCAST = () => {};
 
 interface BaseplateProps {
   cols: number;
@@ -19,14 +27,14 @@ interface BaseplateProps {
 }
 
 /**
- * Studded ABS baseplate rendered in just 2 draw calls:
- * 1 beveled plate body + 1 InstancedMesh for all smooth unbranded studs.
+ * Light Bluish Gray studded LEGO baseplate rendered in 3 draw calls:
+ * 1 beveled plate body + 1 crisp ink edge wireframe + 1 InstancedMesh of ink-ringed studs.
  */
 export function Baseplate({
   cols,
   rows,
   thickness = 0.24,
-  color = 'charcoal',
+  color = 'lightGray',
   position = [0, 0, 0],
   rotation = [0, 0, 0],
   skipStud,
@@ -35,11 +43,20 @@ export function Baseplate({
   const depth = rows * STUD_PITCH;
 
   const bodyGeo = useMemo(
-    () => getBeveledBox(width, thickness, depth, 0.032, 3),
+    () => getBeveledBox(width, thickness, depth, 0.014, 1),
+    [width, thickness, depth],
+  );
+  const bodyEdgesGeo = useMemo(
+    () => getBoxEdgesGeometry(width, thickness, depth),
     [width, thickness, depth],
   );
   const studGeo = useMemo(() => getSmoothStudGeometry(), []);
-  const material = useMemo(() => getAbsMaterial(color), [color]);
+  const bodyMat = useMemo(() => getAbsMaterial(color), [color]);
+  const studMat = useMemo(() => getStudOutlineMaterial(color), [color]);
+  const inkLineMat = useMemo(
+    () => getInkLineMaterial(false, color === 'charcoal' || color === 'black'),
+    [color],
+  );
 
   const studPositions = useMemo(() => {
     const list: [number, number][] = [];
@@ -73,16 +90,24 @@ export function Baseplate({
     <group position={position} rotation={rotation}>
       <mesh
         geometry={bodyGeo}
-        material={material}
+        material={bodyMat}
         position={[0, thickness / 2, 0]}
         castShadow
         receiveShadow
-      />
+      >
+        <lineSegments
+          geometry={bodyEdgesGeo}
+          material={inkLineMat}
+          scale={[1.002, 1.004, 1.002]}
+          raycast={NOOP_RAYCAST}
+        />
+      </mesh>
       {studPositions.length > 0 && (
         <instancedMesh
           ref={instRef}
-          args={[studGeo, material, studPositions.length]}
+          args={[studGeo, studMat, studPositions.length]}
           receiveShadow
+          castShadow
         />
       )}
     </group>
