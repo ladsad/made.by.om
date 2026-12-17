@@ -11,8 +11,13 @@ import {
   getBeveledBox,
   getBoxEdgesGeometry,
   getCylinderGeometry,
+  getSmoothStudGeometry,
 } from '../engine/brickGeometries';
-import { getAbsMaterial, getInkLineMaterial } from '../engine/materials';
+import {
+  getAbsMaterial,
+  getInkLineMaterial,
+  getStudOutlineMaterial,
+} from '../engine/materials';
 import {
   getPrintedTileTexture,
   getRelicCardTexture,
@@ -31,6 +36,8 @@ interface PrintedTileButtonProps {
   textHex: string;
   hoverLabel: string;
   fontSize?: number;
+  darkEdges?: boolean;
+  borderHex?: string;
   onClick: () => void;
 }
 
@@ -38,12 +45,14 @@ function PrintedTileButton({
   position,
   width,
   depth,
-  height = 0.16,
+  height = 0.2,
   label,
   bgHex,
   textHex,
   hoverLabel,
   fontSize = 58,
+  darkEdges = false,
+  borderHex,
   onClick,
 }: PrintedTileButtonProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -56,36 +65,40 @@ function PrintedTileButton({
       width: 512,
       height: Math.round(512 * (depth / width)),
       fontSize,
+      borderHex,
     });
     const sideMat = new THREE.MeshPhysicalMaterial({
       color: bgHex,
-      roughness: 0.24,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.08,
+      roughness: 0.25,
+      clearcoat: 0.62,
+      clearcoatRoughness: 0.09,
     });
     const topMat = new THREE.MeshPhysicalMaterial({
       map: tex,
-      roughness: 0.22,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.08,
+      roughness: 0.26,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.09,
     });
     // Box face order: +x, -x, +y (top), -y, +z, -z
     return [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
-  }, [label, bgHex, textHex, width, depth, fontSize]);
+  }, [label, bgHex, textHex, width, depth, fontSize, borderHex]);
 
   const geo = useMemo(
-    () => getBeveledBox(width, height, depth, 0.012, 1),
+    () => getBeveledBox(width, height, depth, 0.014, 1),
     [width, height, depth],
   );
   const edgesGeo = useMemo(
     () => getBoxEdgesGeometry(width, height, depth),
     [width, height, depth],
   );
-  const lineMat = useMemo(() => getInkLineMaterial(false, false), []);
+  const lineMat = useMemo(
+    () => getInkLineMaterial(false, darkEdges),
+    [darkEdges],
+  );
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;
-    const offset = pressed ? -0.04 : hovered ? 0.04 : 0;
+    const offset = pressed ? -0.05 : hovered ? 0.05 : 0;
     easing.damp(groupRef.current.position, 'y', position[1] + offset, 0.12, delta);
   });
 
@@ -118,12 +131,7 @@ function PrintedTileButton({
         onClick();
       }}
     >
-      <mesh
-        geometry={geo}
-        material={materials}
-        castShadow
-        receiveShadow
-      >
+      <mesh geometry={geo} material={materials} castShadow receiveShadow>
         <lineSegments
           geometry={edgesGeo}
           material={lineMat}
@@ -149,7 +157,7 @@ function RelicsCardStandProp() {
   const openProject = useSceneStore((s) => s.openProject);
   const setHoveredLabel = useSceneStore((s) => s.setHoveredLabel);
 
-  const lightGrayMat = useMemo(() => getAbsMaterial('lightGray'), []);
+  const darkGrayMat = useMemo(() => getAbsMaterial('darkGray'), []);
   const whiteMat = useMemo(() => getAbsMaterial('white'), []);
   const cardGeo = useMemo(() => getBeveledBox(1.36, 1.9, 0.04, 0.01, 1), []);
   const cardEdgesGeo = useMemo(() => getBoxEdgesGeometry(1.36, 1.9, 0.04), []);
@@ -197,8 +205,9 @@ function RelicsCardStandProp() {
 
   return (
     <group
-      position={[4.85, 0.24, -1.2]}
+      position={[6.45, 0.3, -1.75]}
       rotation={[0, -0.3, 0]}
+      scale={1.15}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHoveredStand(true);
@@ -219,16 +228,18 @@ function RelicsCardStandProp() {
         openProject('museum-of-relics');
       }}
     >
-      {/* Ink-outlined Light Gray Brick Tray */}
+      {/* Sleek Slate-Gray Brick Card Tray Contrasting on Dark Charcoal Baseplate */}
       <InkBrick
         size={[2.6, 0.5, 1.05]}
         position={[0, 0.25, -0.05]}
-        material={lightGrayMat}
+        material={darkGrayMat}
+        darkEdges
       />
       <InkBrick
         size={[2.6, 0.24, 0.24]}
         position={[0, 0.12, 0.52]}
-        material={lightGrayMat}
+        material={darkGrayMat}
+        darkEdges
       />
 
       {HERO_RELIC_CARDS.map((card, idx) => (
@@ -288,7 +299,7 @@ function MiniToyTruckProp() {
   const greenMat = useMemo(() => getAbsMaterial('green'), []);
   const lightGrayMat = useMemo(() => getAbsMaterial('lightGray'), []);
   const whiteMat = useMemo(() => getAbsMaterial('white'), []);
-  const charcoalMat = useMemo(() => getAbsMaterial('charcoal'), []);
+  const blackMat = useMemo(() => getAbsMaterial('black'), []);
 
   const tireGeo = useMemo(() => getCylinderGeometry(0.24, 0.24, 0.16, 20), []);
   const hubGeo = useMemo(() => getCylinderGeometry(0.12, 0.12, 0.18, 16), []);
@@ -300,7 +311,13 @@ function MiniToyTruckProp() {
 
   useFrame((_, delta) => {
     if (groupRef.current) {
-      easing.damp(groupRef.current.position, 'y', 0.24 + (hovered ? 0.08 : 0), 0.14, delta);
+      easing.damp(
+        groupRef.current.position,
+        'y',
+        0.3 + (hovered ? 0.09 : 0),
+        0.14,
+        delta,
+      );
     }
     if (mixerRef.current) {
       mixerRef.current.rotation.y += delta * (hovered ? 1.8 : 0.45);
@@ -310,9 +327,9 @@ function MiniToyTruckProp() {
   return (
     <group
       ref={groupRef}
-      position={[4.75, 0.24, 2.35]}
+      position={[6.25, 0.3, 3.2]}
       rotation={[0, -0.45, 0]}
-      scale={0.86}
+      scale={1.08}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHovered(true);
@@ -355,7 +372,7 @@ function MiniToyTruckProp() {
         [1.02, 0.24, 0.62],
       ].map(([wx, wy, wz], idx) => (
         <group key={idx} position={[wx, wy, wz]} rotation={[Math.PI / 2, 0, 0]}>
-          <InkMesh edgeKey="mini-tire" geometry={tireGeo} material={charcoalMat} darkEdges />
+          <InkMesh edgeKey="mini-tire" geometry={tireGeo} material={blackMat} darkEdges />
           <InkMesh edgeKey="mini-hub" geometry={hubGeo} material={lightGrayMat} />
         </group>
       ))}
@@ -395,31 +412,80 @@ function MiniToyTruckProp() {
   );
 }
 
+/** Tactile Loose Primary Brick Cluster on Front-Left Corner of XL Baseplate */
+function CornerBrickAccent() {
+  const redMat = useMemo(() => getAbsMaterial('red'), []);
+  const blueMat = useMemo(() => getAbsMaterial('blue'), []);
+  const greenMat = useMemo(() => getAbsMaterial('green'), []);
+  const studGeo = useMemo(() => getSmoothStudGeometry(), []);
+  const redStudMat = useMemo(() => getStudOutlineMaterial('red'), []);
+  const blueStudMat = useMemo(() => getStudOutlineMaterial('blue'), []);
+
+  return (
+    <group position={[-7.75, 0.3, 4.5]}>
+      {/* Classic Red 2x4 Studded Brick */}
+      <InkBrick size={[1.96, 0.36, 0.96]} position={[0, 0.18, 0]} material={redMat} />
+      {[-0.75, -0.25, 0.25, 0.75].map((sx) =>
+        [-0.25, 0.25].map((sz) => (
+          <mesh
+            key={`r-${sx}-${sz}`}
+            geometry={studGeo}
+            material={redStudMat}
+            position={[sx, 0.36, sz]}
+            castShadow
+            receiveShadow
+          />
+        )),
+      )}
+
+      {/* Stacked Blue 2x2 Brick */}
+      <InkBrick size={[0.96, 0.36, 0.96]} position={[0.5, 0.54, 0]} material={blueMat} />
+      {[0.25, 0.75].map((sx) =>
+        [-0.25, 0.25].map((sz) => (
+          <mesh
+            key={`b-${sx}-${sz}`}
+            geometry={studGeo}
+            material={blueStudMat}
+            position={[sx, 0.72, sz]}
+            castShadow
+            receiveShadow
+          />
+        )),
+      )}
+
+      {/* Offset Green 1x2 Smooth Tile */}
+      <InkBrick size={[0.96, 0.16, 0.48]} position={[-0.5, 0.08, 1.0]} material={greenMat} />
+    </group>
+  );
+}
+
 export function HeroScreen() {
   const setScreen = useSceneStore((s) => s.setScreen);
   const openModal = useSceneStore((s) => s.openModal);
 
   return (
     <group position={[0, 0, 0]}>
-      {/* Main Light Bluish Gray Studded Baseplate (30 x 20 studs = 15 x 10 units) */}
+      {/* Expanded XL Dark Charcoal Studded Baseplate (40 x 28 studs = 20 x 14 units, 1,120 studs) */}
       <Baseplate
-        cols={30}
-        rows={20}
-        thickness={0.24}
-        color="lightGray"
-        skipStud={(c, r) => r <= 1 && c >= 9 && c <= 21}
+        cols={40}
+        rows={28}
+        thickness={0.3}
+        color="charcoal"
+        skipStud={(c, r) => r >= 1 && r <= 3 && c >= 11 && c <= 28}
       />
 
-      {/* Top Back-Edge Pad-Printed Nav Tiles (WORK, ABOUT, CONTACT) */}
-      <group position={[0, 0.24, -4.45]}>
+      {/* Top Back-Edge Pad-Printed Slate Nav Tiles (WORK, ABOUT, CONTACT) */}
+      <group position={[0, 0.3, -5.75]}>
         <PrintedTileButton
-          position={[-2.15, 0.09, 0]}
-          width={1.95}
-          depth={0.72}
-          height={0.18}
+          position={[-2.75, 0.1, 0]}
+          width={2.4}
+          depth={0.92}
+          height={0.2}
           label="WORK"
-          bgHex="#E6ECF2"
-          textHex="#14191F"
+          bgHex="#394353"
+          textHex="#F7F8FA"
+          borderHex="rgba(226, 232, 240, 0.24)"
+          darkEdges
           hoverLabel="WORK — Open Selected Sets Catalog"
           fontSize={62}
           onClick={() => {
@@ -428,13 +494,15 @@ export function HeroScreen() {
           }}
         />
         <PrintedTileButton
-          position={[0, 0.09, 0]}
-          width={1.95}
-          depth={0.72}
-          height={0.18}
+          position={[0, 0.1, 0]}
+          width={2.4}
+          depth={0.92}
+          height={0.2}
           label="ABOUT"
-          bgHex="#E6ECF2"
-          textHex="#14191F"
+          bgHex="#394353"
+          textHex="#F7F8FA"
+          borderHex="rgba(226, 232, 240, 0.24)"
+          darkEdges
           hoverLabel="ABOUT — Meet the Builder (Om Dayal)"
           fontSize={62}
           onClick={() => {
@@ -443,13 +511,15 @@ export function HeroScreen() {
           }}
         />
         <PrintedTileButton
-          position={[2.2, 0.09, 0]}
-          width={2.15}
-          depth={0.72}
-          height={0.18}
+          position={[2.8, 0.1, 0]}
+          width={2.55}
+          depth={0.92}
+          height={0.2}
           label="CONTACT"
-          bgHex="#E6ECF2"
-          textHex="#14191F"
+          bgHex="#394353"
+          textHex="#F7F8FA"
+          borderHex="rgba(226, 232, 240, 0.24)"
+          darkEdges
           hoverLabel="CONTACT — Get in Touch"
           fontSize={58}
           onClick={() => {
@@ -459,53 +529,56 @@ export function HeroScreen() {
         />
       </group>
 
-      {/* Legible Charcoal Smooth-Tile Headline + Primary Studded "PLAY" */}
-      <group position={[0, 0.24, 0]}>
+      {/* High-Contrast Off-White Smooth-Tile Headline + Primary Studded "PLAY" */}
+      <group position={[0, 0.3, 0]}>
         <BrickTextLine
           text="I DESIGN"
-          colors={['charcoal']}
-          position={[-6.7, 0, -3.1]}
-          cellSize={0.24}
-          height={0.22}
+          colors={['white']}
+          position={[-8.75, 0, -4.05]}
+          cellSize={0.31}
+          height={0.28}
           layers={1}
           letterGap={0.88}
         />
         <BrickTextLine
           text="THINGS YOU"
-          colors={['charcoal']}
-          position={[-6.7, 0, -1.35]}
-          cellSize={0.235}
-          height={0.22}
+          colors={['white']}
+          position={[-8.75, 0, -1.75]}
+          cellSize={0.3}
+          height={0.28}
           layers={1}
-          letterGap={0.88}
+          letterGap={0.86}
         />
         <BrickTextLine
           text="PLAY"
           colors={['red', 'yellow', 'blue', 'green']}
-          position={[-6.7, 0, 0.42]}
-          cellSize={0.265}
-          height={0.32}
+          position={[-8.75, 0, 0.58]}
+          cellSize={0.33}
+          height={0.4}
           layers={2}
           letterGap={0.85}
           studded
         />
         <BrickTextLine
           text="WITH"
-          colors={['charcoal']}
-          position={[-1.5, 0, 0.48]}
-          cellSize={0.235}
-          height={0.22}
+          colors={['white']}
+          position={[-2.15, 0, 0.65]}
+          cellSize={0.3}
+          height={0.28}
           layers={1}
-          letterGap={0.88}
+          letterGap={0.86}
         />
       </group>
 
+      {/* Front-Left Primary Brick Stack Accent */}
+      <CornerBrickAccent />
+
       {/* Pad-Printed LEGO Yellow "EXPLORE WORK ->" CTA Tile Snapped Directly onto Front Studs */}
       <PrintedTileButton
-        position={[-2.15, 0.33, 3.15]}
-        width={4.1}
-        depth={1.05}
-        height={0.18}
+        position={[-2.65, 0.41, 4.45]}
+        width={5.1}
+        depth={1.26}
+        height={0.22}
         label="EXPLORE WORK →"
         bgHex="#F5CD2F"
         textHex="#14191F"
@@ -517,7 +590,7 @@ export function HeroScreen() {
         }}
       />
 
-      {/* Right-Side Real Portfolio Props */}
+      {/* Right-Side Real Portfolio Props Scaled for XL Baseplate */}
       <RelicsCardStandProp />
       <MiniToyTruckProp />
     </group>

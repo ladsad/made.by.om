@@ -28,7 +28,7 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: var(--manual-paper);
+  background-color: #131720;
   color: var(--manual-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -40,6 +40,11 @@ body,
   height: 100%;
   overflow: hidden;
   background: var(--manual-paper);
+  transition: background-color 0.36s ease;
+}
+
+.app-root.hero-dark {
+  background: #131720;
 }
 
 .canvas-shell {
@@ -79,6 +84,12 @@ body,
   gap: 16px;
   border-bottom: 1px solid rgba(20, 25, 31, 0.14);
   background: rgba(207, 224, 238, 0.72);
+  transition: background-color 0.32s ease, border-color 0.32s ease;
+}
+
+.manual-topbar.hero-dark {
+  background: rgba(19, 23, 32, 0.76);
+  border-bottom-color: rgba(226, 232, 240, 0.12);
 }
 
 .topbar-brand-col {
@@ -100,6 +111,11 @@ body,
   font-weight: 800;
   letter-spacing: -0.01em;
   cursor: pointer;
+  transition: color 0.32s ease;
+}
+
+.manual-topbar.hero-dark .topbar-brand-btn {
+  color: #f4f7fb;
 }
 
 .brand-brick-svg {
@@ -112,6 +128,11 @@ body,
   font-size: 0.72rem;
   letter-spacing: 0.04em;
   color: var(--manual-slate);
+  transition: color 0.32s ease;
+}
+
+.manual-topbar.hero-dark .brand-set-stamp {
+  color: #93a3b8;
 }
 
 .topbar-center-title {
@@ -146,11 +167,19 @@ body,
   font-weight: 600;
   cursor: pointer;
   border-bottom: 2px solid transparent;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.15s ease, color 0.32s ease;
 }
 
 .topbar-link:hover {
   border-bottom-color: rgba(20, 25, 31, 0.45);
+}
+
+.manual-topbar.hero-dark .topbar-link {
+  color: #eef2f7;
+}
+
+.manual-topbar.hero-dark .topbar-link:hover {
+  border-bottom-color: rgba(244, 247, 251, 0.65);
 }
 
 .topbar-link.active {
@@ -174,7 +203,7 @@ body,
   background: transparent;
   color: var(--manual-slate);
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
 }
 
 .sound-icon-btn:hover,
@@ -182,6 +211,18 @@ body,
   border-color: var(--manual-ink);
   color: var(--manual-ink);
   background: rgba(255, 255, 255, 0.45);
+}
+
+.manual-topbar.hero-dark .sound-icon-btn {
+  border-color: #627286;
+  color: #aebdcb;
+}
+
+.manual-topbar.hero-dark .sound-icon-btn:hover,
+.manual-topbar.hero-dark .sound-icon-btn.on {
+  border-color: #f4f7fb;
+  color: #f4f7fb;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 /* SUBTLE HOVER CALLOUT TAG */
@@ -200,6 +241,12 @@ body,
   color: var(--manual-ink);
   pointer-events: none;
   white-space: nowrap;
+}
+
+.manual-hover-tag.hero-dark {
+  background: #1d232f;
+  border-color: #627286;
+  color: #f4f7fb;
 }
 
 .manual-hover-tag.left-stage {

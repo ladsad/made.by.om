@@ -9,11 +9,15 @@ import { CaseStudyScreen } from './screens/CaseStudyScreen';
 import { PortfolioHud } from './components/PortfolioHud';
 import { ManualOverlay } from './components/ManualOverlay';
 
+import { useSceneStore } from './store/useSceneStore';
+
 export function App() {
   const software = useMemo(() => isSoftwareWebGL(), []);
+  const activeScreen = useSceneStore((s) => s.activeScreen);
+  const isHero = activeScreen === 'hero';
 
   return (
-    <main className="app-root">
+    <main className={`app-root ${isHero ? 'hero-dark' : ''}`}>
       <div className="canvas-shell">
         <Canvas
           shadows={!software}
@@ -22,7 +26,7 @@ export function App() {
             fov: 38,
             near: 0.1,
             far: 140,
-            position: [1.8, 10.6, 12.8],
+            position: [0.75, 18.6, 14.7],
           }}
           gl={{
             antialias: !software,

@@ -3,7 +3,8 @@ import { absAudio } from '../audio/absAudio';
 import { DESIGNER_PROFILE, getProjectById } from '../data/portfolioData';
 import { useSceneStore } from '../store/useSceneStore';
 
-function TinyBrickMark() {
+function TinyBrickMark({ dark = false }: { dark?: boolean }) {
+  const stroke = dark ? '#CBD5E1' : '#1C2632';
   return (
     <svg
       width="18"
@@ -13,9 +14,9 @@ function TinyBrickMark() {
       aria-hidden="true"
       className="brand-brick-svg"
     >
-      <rect x="3" y="1" width="4" height="3" fill="#D01012" stroke="#1C2632" strokeWidth="1.2" />
-      <rect x="11" y="1" width="4" height="3" fill="#D01012" stroke="#1C2632" strokeWidth="1.2" />
-      <rect x="1" y="4" width="16" height="10" fill="#D01012" stroke="#1C2632" strokeWidth="1.3" />
+      <rect x="3" y="1" width="4" height="3" fill="#D01012" stroke={stroke} strokeWidth="1.2" />
+      <rect x="11" y="1" width="4" height="3" fill="#D01012" stroke={stroke} strokeWidth="1.2" />
+      <rect x="1" y="4" width="16" height="10" fill="#D01012" stroke={stroke} strokeWidth="1.3" />
     </svg>
   );
 }
@@ -177,7 +178,7 @@ export function PortfolioHud() {
       </h1>
 
       {/* MINIMAL PRINT-MARGIN TOP HEADER */}
-      <header className="manual-topbar">
+      <header className={`manual-topbar ${activeScreen === 'hero' ? 'hero-dark' : ''}`}>
         {activeScreen === 'case-study' ? (
           <>
             <button
@@ -259,7 +260,7 @@ export function PortfolioHud() {
                   setScreen('hero');
                 }}
               >
-                <TinyBrickMark />
+                <TinyBrickMark dark={activeScreen === 'hero'} />
                 <span className="brand-wordmark">made.by.om</span>
               </button>
               <span className="brand-set-stamp">{DESIGNER_PROFILE.setTag}</span>
@@ -321,7 +322,7 @@ export function PortfolioHud() {
       {/* SUBTLE PRINTED HOVER CALLOUT (NO BOTTOM BAR, NO DARK GLASS) */}
       {hoveredLabel && !activeModal && (
         <div
-          className={`manual-hover-tag ${activeScreen === 'case-study' ? 'left-stage' : ''}`}
+          className={`manual-hover-tag ${activeScreen === 'hero' ? 'hero-dark' : ''} ${activeScreen === 'case-study' ? 'left-stage' : ''}`}
           role="status"
           aria-live="polite"
         >
