@@ -141,6 +141,51 @@ class AbsAudioSynth {
     gain.connect(ctx.destination);
     noise.start(now);
   }
+
+  /** Tactile cardboard telescope slide + subtle air release for Collector Box lid */
+  playBoxSlide(opening = true): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const duration = 0.22;
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+
+    for (let i = 0; i < bufferSize; i++) {
+      const t = i / bufferSize;
+      const env = Math.sin(t * Math.PI) * (1 - t * 0.25);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(1.1, now);
+    if (opening) {
+      filter.frequency.setValueAtTime(420, now);
+      filter.frequency.exponentialRampToValueAtTime(1350, now + duration);
+    } else {
+      filter.frequency.setValueAtTime(1250, now);
+      filter.frequency.exponentialRampToValueAtTime(380, now + duration);
+    }
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+
+    if (!opening) {
+      setTimeout(() => this.playClick(0.82), 160);
+    }
+  }
 }
 
 export const absAudio = new AbsAudioSynth();

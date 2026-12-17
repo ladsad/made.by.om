@@ -6,6 +6,7 @@ const relicCardCache = new Map<string, THREE.CanvasTexture>();
 const relicBoxCache = new Map<string, THREE.CanvasTexture>();
 const thumbCache = new Map<string, THREE.CanvasTexture>();
 const plaqueCache = new Map<string, THREE.CanvasTexture>();
+const collectorBoxCache = new Map<string, THREE.CanvasTexture>();
 
 export interface PrintedTileOptions {
   width?: number;
@@ -597,5 +598,550 @@ export function getProjectPlaqueTexture(
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   plaqueCache.set(key, tex);
+  return tex;
+}
+
+export type CollectorBoxFace = 'front' | 'back' | 'left' | 'right';
+
+let giantStudCapTex: THREE.CanvasTexture | null = null;
+
+/**
+ * Subtle molded ABS logo relief on top of each giant 3D yellow lid stud.
+ */
+export function getGiantStudCapTexture(): THREE.CanvasTexture {
+  if (giantStudCapTex) return giantStudCapTex;
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#F5CD2F';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle molded inner ring on top of each giant stud
+  ctx.strokeStyle = 'rgba(155, 118, 0, 0.34)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, 92, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 246, 190, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, 87, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Molded "OM" relief mark in stud center
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 56px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = 'rgba(255, 248, 200, 0.5)';
+  ctx.fillText('OM', size / 2 - 2, size / 2 - 2);
+  ctx.fillStyle = 'rgba(165, 124, 0, 0.42)';
+  ctx.fillText('OM', size / 2 + 1, size / 2 + 2);
+  ctx.fillStyle = '#EAC022';
+  ctx.fillText('OM', size / 2, size / 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  giantStudCapTex = tex;
+  return tex;
+}
+
+function drawBrickBrandSquare(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+) {
+  ctx.fillStyle = '#D01012';
+  ctx.fillRect(x, y, size, size);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = Math.max(3, size * 0.045);
+  ctx.strokeRect(x + 3, y + 3, size - 6, size - 6);
+  ctx.strokeStyle = '#14191F';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(x, y, size, size);
+
+  // Classic toy-brick outlined wordmark inside red square
+  const drawOutlined = (txt: string, tx: number, ty: number, fs: number, fill: string) => {
+    ctx.font = `800 ${fs}px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#14191F';
+    ctx.lineWidth = Math.max(5, fs * 0.24);
+    ctx.strokeText(txt, tx, ty);
+    ctx.strokeStyle = '#F5CD2F';
+    ctx.lineWidth = Math.max(2, fs * 0.1);
+    ctx.strokeText(txt, tx, ty);
+    ctx.fillStyle = fill;
+    ctx.fillText(txt, tx, ty);
+  };
+
+  drawOutlined('OM', x + size / 2, y + size * 0.42, Math.round(size * 0.42), '#FFFFFF');
+  ctx.font = `800 ${Math.round(size * 0.16)}px "Plus Jakarta Sans", sans-serif`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('made.by.om', x + size / 2, y + size * 0.8);
+}
+
+/**
+ * Draws an isometric 3D LEGO brick with raised cylindrical top studs and ink outlines.
+ */
+function drawIsoLegoBrick(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  studsW: number,
+  studsD: number,
+  baseHex: string,
+  unit = 20,
+  heightRatio = 1.15,
+) {
+  const c = new THREE.Color(baseHex);
+  const topCol = `#${c.clone().offsetHSL(0, 0, 0.07).getHexString()}`;
+  const leftCol = baseHex;
+  const rightCol = `#${c.clone().offsetHSL(0, 0, -0.11).getHexString()}`;
+
+  const ux = unit * 0.866;
+  const uy = unit * 0.5;
+  const h = unit * heightRatio;
+
+  const pTop = [cx, cy - (studsW + studsD) * uy * 0.5];
+  const pRight = [pTop[0] + studsW * ux, pTop[1] + studsW * uy];
+  const pFront = [pRight[0] - studsD * ux, pRight[1] + studsD * uy];
+  const pLeft = [pTop[0] - studsD * ux, pTop[1] + studsD * uy];
+
+  const poly = (pts: number[][], fill: string) => {
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => {
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = '#14191F';
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  };
+
+  // Left face
+  poly(
+    [
+      pLeft,
+      pFront,
+      [pFront[0], pFront[1] + h],
+      [pLeft[0], pLeft[1] + h],
+    ],
+    leftCol,
+  );
+  // Right face
+  poly(
+    [
+      pFront,
+      pRight,
+      [pRight[0], pRight[1] + h],
+      [pFront[0], pFront[1] + h],
+    ],
+    rightCol,
+  );
+  // Top face
+  poly([pTop, pRight, pFront, pLeft], topCol);
+
+  // Cylindrical top studs
+  const srX = unit * 0.28;
+  const srY = unit * 0.16;
+  const sh = unit * 0.22;
+  for (let d = 0; d < studsD; d++) {
+    for (let w = 0; w < studsW; w++) {
+      const sx =
+        pTop[0] + (w + 0.5) * ux - (d + 0.5) * ux;
+      const sy =
+        pTop[1] + (w + 0.5) * uy + (d + 0.5) * uy;
+
+      // Stud cylinder wall
+      ctx.fillStyle = leftCol;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, srX, srY, 0, 0, Math.PI);
+      ctx.lineTo(sx - srX, sy - sh);
+      ctx.ellipse(sx, sy - sh, srX, srY, 0, Math.PI, 0, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#14191F';
+      ctx.lineWidth = 1.7;
+      ctx.stroke();
+
+      // Stud top cap
+      ctx.fillStyle = topCol;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - sh, srX, srY, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+}
+
+function drawLegoSleeveBackdrop(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+) {
+  // Vibrant LEGO Classic retail blue gradient sleeve
+  const grad = ctx.createLinearGradient(0, 0, w * 0.8, h);
+  grad.addColorStop(0, '#1384DC');
+  grad.addColorStop(0.55, '#0062B8');
+  grad.addColorStop(1, '#00458A');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle faint LEGO stud pattern across blue sleeve
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = 2;
+  for (let y = 34; y < h; y += 52) {
+    for (let x = 34; x < w; x += 52) {
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // LEGO Yellow top & bottom sleeve trim lips
+  ctx.fillStyle = '#F5CD2F';
+  ctx.fillRect(0, 0, w, 12);
+  ctx.fillRect(0, h - 10, w, 10);
+}
+
+/**
+ * Generates authentic LEGO Classic Brick Box cardboard sleeve artwork
+ * wrapped around the 4 sides of the yellow 8-stud LEGO Storage Brick Box.
+ */
+export function getCollectorBoxTexture(
+  face: CollectorBoxFace,
+): THREE.CanvasTexture {
+  const cached = collectorBoxCache.get(face);
+  if (cached) return cached;
+
+  const dims: Record<CollectorBoxFace, [number, number]> = {
+    front: [1408, 384],
+    back: [1408, 384],
+    right: [1024, 384],
+    left: [1024, 384],
+  };
+  const [w, h] = dims[face];
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  drawLegoSleeveBackdrop(ctx, w, h);
+
+  if (face === 'front') {
+    // Classic LEGO Yellow diagonal right-corner wave accent
+    ctx.fillStyle = '#F5CD2F';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.64, h);
+    ctx.lineTo(w * 0.75, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.64, h);
+    ctx.lineTo(w * 0.75, 0);
+    ctx.stroke();
+
+    // Left LEGO Set Specs Column (Red square logo + Ages / Set # / Pieces)
+    drawBrickBrandSquare(ctx, 44, 34, 114);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Ages 4–99', 44, 192);
+
+    ctx.fillStyle = '#F5CD2F';
+    ctx.font = '800 50px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('2K22', 44, 248);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('1,120 pcs', 44, 286);
+
+    ctx.fillStyle = '#CBE4FF';
+    ctx.font = '700 17px "DM Mono", monospace';
+    ctx.fillText('7 DESIGN SETS', 44, 318);
+    ctx.fillText('DTU · B.DES', 44, 342);
+
+    // Colorful "CREATIVE PORTFOLIO" LEGO Classic brick banner
+    const bannerBlocks = [
+      { txt: 'BRICK', col: '#D01012', fg: '#FFFFFF', w: 108 },
+      { txt: 'BOX', col: '#F5CD2F', fg: '#14191F', w: 86 },
+      { txt: 'PORTFOLIO', col: '#237841', fg: '#FFFFFF', w: 184 },
+    ];
+    let bx = 216;
+    bannerBlocks.forEach((b) => {
+      ctx.fillStyle = b.col;
+      ctx.fillRect(bx, 38, b.w, 42);
+      ctx.strokeStyle = '#14191F';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx, 38, b.w, 42);
+      ctx.fillStyle = b.fg;
+      ctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(b.txt, bx + b.w / 2, 67);
+      bx += b.w + 10;
+    });
+
+    // Huge LEGO-outlined Builder Headline
+    ctx.textAlign = 'left';
+    ctx.font = '800 88px "Plus Jakarta Sans", sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#092344';
+    ctx.lineWidth = 14;
+    ctx.strokeText('OM DAYAL', 216, 172);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('OM DAYAL', 216, 172);
+
+    ctx.fillStyle = '#FFE97D';
+    ctx.font = '800 27px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('TOY, GAME & INDUSTRIAL DESIGNER', 218, 214);
+
+    ctx.fillStyle = '#E6F2FF';
+    ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('40×28 Interactive Baseplate & 7 Step-by-Step Manuals Inside!', 218, 252);
+
+    // Crisp White + Red Callout Pill on Front Sleeve
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(218, 282, 466, 54);
+    ctx.strokeStyle = '#14191F';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(218, 282, 466, 54);
+    ctx.fillStyle = '#D01012';
+    ctx.fillRect(218, 282, 14, 54);
+    ctx.fillStyle = '#14191F';
+    ctx.font = '800 19px "DM Mono", monospace';
+    ctx.fillText('DRAG TO SPIN BOX · SCROLL TO LIFT LID ↓', 246, 316);
+
+    // Right Yellow Zone: Tumbling Pile of Isometric 3D LEGO Bricks!
+    drawIsoLegoBrick(ctx, 1060, 122, 4, 2, '#D01012', 25);
+    drawIsoLegoBrick(ctx, 1245, 118, 2, 2, '#0055BF', 26);
+    drawIsoLegoBrick(ctx, 1152, 212, 3, 2, '#237841', 25);
+    drawIsoLegoBrick(ctx, 1018, 252, 2, 2, '#FFFFFF', 24);
+    drawIsoLegoBrick(ctx, 1284, 246, 3, 2, '#D01012', 24);
+    drawIsoLegoBrick(ctx, 1165, 306, 4, 2, '#0055BF', 23);
+  } else if (face === 'back') {
+    // BACK OF LEGO BRICKS BOX: Builder Profile + 3 Mini-Build Windows + White Parts Inventory Strip!
+    const stripY = 268;
+
+    // Left Builder Column (strictly constrained to x <= 504)
+    drawBrickBrandSquare(ctx, 36, 26, 78);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#F5CD2F';
+    ctx.font = '800 16px "DM Mono", monospace';
+    ctx.fillText('MEET THE BUILDER · NEW DELHI', 128, 48, 376);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 44px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('OM DAYAL', 126, 92, 376);
+
+    ctx.fillStyle = '#CBE4FF';
+    ctx.font = '700 17px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Delhi Technological University · B.Des (2K22)', 36, 132, 466);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '500 16.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Designing modular wooden toys, pixel-art card decks,', 36, 162, 466);
+    ctx.fillText('physical LEGO characters & campus wayfinding.', 36, 186, 466);
+
+    // Yellow LEGO Brick Contact Tag
+    ctx.fillStyle = '#F5CD2F';
+    ctx.fillRect(36, 206, 446, 42);
+    ctx.strokeStyle = '#14191F';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(36, 206, 446, 42);
+    ctx.fillStyle = '#14191F';
+    ctx.font = '800 17px "DM Mono", monospace';
+    ctx.fillText('✉ om.dayal@madebyom.design', 54, 233, 412);
+
+    // Right 3 White-Framed LEGO Inspiration Build Windows
+    const cards = [
+      {
+        tab: 'TOYS & GAMES',
+        col: '#D01012',
+        fg: '#FFFFFF',
+        lines: ['01 Museum of Relics', '02 Modular Toy Truck', '03 Music-to-LEGO Fig', '04 Helicopter Toy'],
+      },
+      {
+        tab: 'BRAND & SPACE',
+        col: '#F5CD2F',
+        fg: '#14191F',
+        lines: ['05 DTU Wayfinding', '06 Kafe Sa Rebrand', 'Bilingual Totems', 'Packaging Sleeves'],
+      },
+      {
+        tab: 'DIGITAL & CRAFT',
+        col: '#237841',
+        fg: '#FFFFFF',
+        lines: ['07 ECHO Trivia App', 'MDF + Dowel Shop', 'Die-Cut Card Print', 'DTU Playtesting'],
+      },
+    ];
+
+    cards.forEach((c, idx) => {
+      const cx = 532 + idx * 284;
+      const cy = 24;
+      const cw = 266;
+      const ch = 226;
+
+      ctx.fillStyle = '#F4F8FC';
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.strokeStyle = '#14191F';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(cx, cy, cw, ch);
+
+      ctx.fillStyle = c.col;
+      ctx.fillRect(cx, cy, cw, 38);
+      ctx.strokeRect(cx, cy, cw, 38);
+
+      ctx.fillStyle = c.fg;
+      ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.tab, cx + cw / 2, cy + 26);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#14191F';
+      ctx.font = '700 16.5px "Plus Jakarta Sans", sans-serif';
+      c.lines.forEach((ln, li) => {
+        ctx.fillText(`• ${ln}`, cx + 16, cy + 72 + li * 38, cw - 28);
+      });
+    });
+
+    // Classic Full-Width White LEGO Brick Parts Inventory Strip along bottom!
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, stripY, w, h - stripY - 10);
+    ctx.strokeStyle = '#14191F';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, stripY);
+    ctx.lineTo(w, stripY);
+    ctx.stroke();
+
+    const inventory = [
+      { qty: '240×', lbl: '2×4 Red', col: '#D01012', sw: 3, sd: 2 },
+      { qty: '210×', lbl: '2×2 Yellow', col: '#F5CD2F', sw: 2, sd: 2 },
+      { qty: '190×', lbl: '2×3 Blue', col: '#0055BF', sw: 3, sd: 2 },
+      { qty: '175×', lbl: '2×2 Green', col: '#237841', sw: 2, sd: 2 },
+      { qty: '245×', lbl: 'White Tile', col: '#E6ECF2', sw: 3, sd: 1 },
+      { qty: '54×', lbl: 'Relic Cards', col: '#6A4B9E', sw: 2, sd: 2 },
+      { qty: '7×', lbl: 'Set Manuals', col: '#C88B65', sw: 2, sd: 2 },
+    ];
+    inventory.forEach((it, idx) => {
+      const ix = 104 + idx * 196;
+      drawIsoLegoBrick(ctx, ix, stripY + 42, it.sw, it.sd, it.col, 11.5, 0.95);
+      ctx.fillStyle = '#14191F';
+      ctx.font = '800 15px "DM Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${it.qty} ${it.lbl}`, ix, stripY + 92);
+    });
+  } else if (face === 'right') {
+    // Right Side Sleeve: Red Logo + OM DAYAL + Row of 4 Isometric 3D LEGO Bricks
+    drawBrickBrandSquare(ctx, 44, 38, 102);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#F5CD2F';
+    ctx.font = '800 19px "DM Mono", monospace';
+    ctx.fillText('CREATIVE BRICK BOX · SET 2K22 · 1,120 PCS', 168, 66);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 62px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('OM DAYAL', 166, 128);
+
+    ctx.fillStyle = '#DCEEFF';
+    ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('B.DES · DELHI TECHNOLOGICAL UNIVERSITY', 168, 164);
+
+    // White lower showcase band with 4 colorful isometric LEGO bricks
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(44, 194, w - 88, 152);
+    ctx.strokeStyle = '#14191F';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(44, 194, w - 88, 152);
+
+    const sideBricks = [
+      { col: '#D01012', lbl: 'TOYS' },
+      { col: '#F5CD2F', lbl: 'TABLETOP' },
+      { col: '#0055BF', lbl: 'SPATIAL' },
+      { col: '#237841', lbl: 'LEGO CRAFT' },
+    ];
+    sideBricks.forEach((sb, i) => {
+      const sx = 172 + i * 226;
+      drawIsoLegoBrick(ctx, sx, 254, 3, 2, sb.col, 17);
+      ctx.fillStyle = '#14191F';
+      ctx.font = '800 17px "DM Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(sb.lbl, sx, 330);
+    });
+  } else {
+    // Left Side Sleeve: Official LEGO "1:1" Actual-Size Brick Graphic + Box Contents
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(44, 36, 268, 312);
+    ctx.strokeStyle = '#14191F';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(44, 36, 268, 312);
+
+    ctx.fillStyle = '#14191F';
+    ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('1:1', 178, 82);
+
+    ctx.fillStyle = '#526273';
+    ctx.font = '700 15px "DM Mono", monospace';
+    ctx.fillText('ACTUAL BRICK SCALE', 178, 108);
+
+    drawIsoLegoBrick(ctx, 178, 206, 2, 2, '#D01012', 30);
+
+    ctx.fillStyle = '#14191F';
+    ctx.font = '800 16px "DM Mono", monospace';
+    ctx.fillText('2×2 ABS STUD UNIT', 178, 322);
+
+    // Right half of Left Sleeve: What's Inside
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F5CD2F';
+    ctx.font = '800 20px "DM Mono", monospace';
+    ctx.fillText('WHAT’S INSIDE THIS BRICK BOX', 350, 72);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 42px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('7 ORIGINAL BUILDS', 350, 122);
+
+    const manifest = [
+      '• 40×28 Dark Charcoal Studded Baseplate',
+      '• Museum of Relics 54-Card Archaeology Deck',
+      '• Modular Wooden Toy Truck (Crane + Mixer)',
+      '• Interactive LEGO Design Instruction Manuals',
+    ];
+    ctx.fillStyle = '#E6F2FF';
+    ctx.font = '700 21px "Plus Jakarta Sans", sans-serif';
+    manifest.forEach((m, idx) => {
+      ctx.fillText(m, 350, 178 + idx * 42, 636);
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  collectorBoxCache.set(face, tex);
   return tex;
 }

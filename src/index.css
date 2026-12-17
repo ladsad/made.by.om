@@ -54,6 +54,16 @@ body,
   height: 100%;
 }
 
+.canvas-shell.box-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas-shell.box-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -133,6 +143,39 @@ body,
 
 .manual-topbar.hero-dark .brand-set-stamp {
   color: #93a3b8;
+}
+
+.hero-stop-rail {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.hero-stop-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  color: #7e8fa6;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.hero-stop-btn:hover {
+  color: #d6e0ec;
+}
+
+.hero-stop-btn.active {
+  color: #f4f7fb;
+  font-weight: 700;
+  border-bottom-color: var(--lego-yellow);
 }
 
 .topbar-center-title {
@@ -910,8 +953,14 @@ body,
   }
   .brand-set-stamp,
   .topbar-center-title,
+  .hero-stop-rail,
   .manual-drag-hint {
     display: none;
+  }
+  .manual-hover-tag {
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    text-align: center;
   }
   .manual-crease,
   .manual-turn-leaf {

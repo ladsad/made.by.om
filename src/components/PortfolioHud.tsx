@@ -1,7 +1,21 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { absAudio } from '../audio/absAudio';
 import { DESIGNER_PROFILE, getProjectById } from '../data/portfolioData';
-import { useSceneStore } from '../store/useSceneStore';
+import { type HeroStage, useSceneStore } from '../store/useSceneStore';
+
+const HERO_STOPS: { stage: HeroStage; label: string }[] = [
+  { stage: 0, label: '01 BOX' },
+  { stage: 1, label: '02 BUILDER' },
+  { stage: 2, label: '03 TOP VIEW' },
+  { stage: 3, label: '04 BASEPLATE' },
+];
+
+const STAGE_HINTS: Record<HeroStage, string | null> = {
+  0: 'DRAG TO ROTATE TOYBOX · SCROLL FOR BUILDER INFO ↓',
+  1: 'DRAG TO INSPECT SIDES · SCROLL FOR TOP VIEW & UNBOX ↓',
+  2: 'SCROLL OR CLICK BASEPLATE TO ZOOM IN ↓',
+  3: null,
+};
 
 function TinyBrickMark({ dark = false }: { dark?: boolean }) {
   const stroke = dark ? '#CBD5E1' : '#1C2632';
@@ -50,14 +64,30 @@ function SpeakerIcon({ enabled }: { enabled: boolean }) {
   );
 }
 
+function playScrollCue(
+  cue: 'box-rotate' | 'box-open' | 'box-close' | 'screen-pan' | null,
+) {
+  if (!cue) return;
+  if (cue === 'box-open') {
+    absAudio.playBoxSlide(true);
+  } else if (cue === 'box-close') {
+    absAudio.playBoxSlide(false);
+  } else {
+    absAudio.playSnap();
+  }
+}
+
 export function PortfolioHud() {
   const activeScreen = useSceneStore((s) => s.activeScreen);
+  const heroStage = useSceneStore((s) => s.heroStage);
   const activeProjectId = useSceneStore((s) => s.activeProjectId);
   const audioEnabled = useSceneStore((s) => s.audioEnabled);
   const activeModal = useSceneStore((s) => s.activeModal);
   const hoveredLabel = useSceneStore((s) => s.hoveredLabel);
 
   const setScreen = useSceneStore((s) => s.setScreen);
+  const setHeroStage = useSceneStore((s) => s.setHeroStage);
+  const stepScroll = useSceneStore((s) => s.stepScroll);
   const stepManual = useSceneStore((s) => s.stepManual);
   const toggleAudio = useSceneStore((s) => s.toggleAudio);
   const openModal = useSceneStore((s) => s.openModal);
@@ -66,28 +96,112 @@ export function PortfolioHud() {
   const [contactSent, setContactSent] = useState(false);
   const [contactError, setContactError] = useState('');
   const [copiedEmail, setCopiedEmail] = useState(false);
-  const lastWheelAt = useRef(0);
 
-  // Wheel navigation ONLY between hero <-> shelf (prevents overshoot into case-study)
+  const lastStepAt = useRef(0);
+  const prevWheelAbs = useRef(0);
+
+  // Spot-stop wheel + keyboard navigation across Toybox (0 -> 1 -> 2 -> 3) <-> Selected Works
   useEffect(() => {
+    let wheelAccum = 0;
+    let wheelLocked = false;
+    let lockDir: 1 | -1 | 0 = 0;
+    let wheelSeenInFrame = false;
+    let idleFrames = 0;
+    let unlockRafId: number | null = null;
+    let lastWheelAt = 0;
+
+    const stopUnlockWatch = () => {
+      if (unlockRafId !== null) {
+        window.cancelAnimationFrame(unlockRafId);
+        unlockRafId = null;
+      }
+    };
+
+    const tickUnlockWatch = () => {
+      unlockRafId = null;
+      if (!wheelLocked) return;
+
+      if (wheelSeenInFrame) {
+        wheelSeenInFrame = false;
+        idleFrames = 0;
+        unlockRafId = window.requestAnimationFrame(tickUnlockWatch);
+        return;
+      }
+
+      idleFrames += 1;
+      const now = performance.now();
+      if (
+        idleFrames >= 2 &&
+        now - lastWheelAt >= 220 &&
+        now - lastStepAt.current >= 680
+      ) {
+        wheelLocked = false;
+        lockDir = 0;
+        wheelAccum = 0;
+        prevWheelAbs.current = 0;
+        return;
+      }
+
+      unlockRafId = window.requestAnimationFrame(tickUnlockWatch);
+    };
+
+    const ensureUnlockWatch = () => {
+      if (unlockRafId === null) {
+        unlockRafId = window.requestAnimationFrame(tickUnlockWatch);
+      }
+    };
+
     const onWheel = (e: WheelEvent) => {
       const state = useSceneStore.getState();
       if (state.activeModal) return;
       if (state.activeScreen === 'case-study') return;
 
-      const now = performance.now();
-      if (now - lastWheelAt.current < 950) return;
-      if (Math.abs(e.deltaY) < 45) return;
+      const modeScale = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 120 : 1;
+      const signedDelta = e.deltaY * modeScale;
+      const absDelta = Math.abs(signedDelta);
+      if (absDelta < 2) return;
 
-      if (e.deltaY > 0 && state.activeScreen === 'hero') {
-        lastWheelAt.current = now;
-        absAudio.playSnap();
-        setScreen('shelf');
-      } else if (e.deltaY < 0 && state.activeScreen === 'shelf') {
-        lastWheelAt.current = now;
-        absAudio.playSnap();
-        setScreen('hero');
+      const now = performance.now();
+      const dir: 1 | -1 = signedDelta > 0 ? 1 : -1;
+      lastWheelAt = now;
+      wheelSeenInFrame = true;
+
+      if (wheelLocked) {
+        const reversedDirection = lockDir !== 0 && dir !== lockDir;
+        const activeReflick =
+          now - lastStepAt.current >= 680 &&
+          prevWheelAbs.current > 0 &&
+          prevWheelAbs.current <= 28 &&
+          absDelta >= 64;
+
+        prevWheelAbs.current = absDelta;
+        if (!reversedDirection && !activeReflick) {
+          ensureUnlockWatch();
+          return;
+        }
+
+        wheelLocked = false;
+        wheelAccum = 0;
       }
+
+      prevWheelAbs.current = absDelta;
+      if (lockDir !== 0 && dir !== lockDir) {
+        wheelAccum = 0;
+      }
+      lockDir = dir;
+      wheelAccum += signedDelta;
+
+      if (Math.abs(wheelAccum) < 36) return;
+
+      wheelLocked = true;
+      wheelAccum = 0;
+      idleFrames = 0;
+      lastStepAt.current = now;
+      prevWheelAbs.current = Math.max(absDelta, 64);
+      ensureUnlockWatch();
+
+      const cue = stepScroll(dir);
+      playScrollCue(cue);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -111,13 +225,18 @@ export function PortfolioHud() {
         }
         return;
       }
-      if (state.activeModal) return;
+      if (state.activeModal || e.repeat) return;
 
+      const now = performance.now();
       if (state.activeScreen === 'case-study') {
         if (e.key === 'ArrowRight') {
+          if (now - lastStepAt.current < 320) return;
+          lastStepAt.current = now;
           absAudio.playPageTurn('next');
           stepManual(1);
         } else if (e.key === 'ArrowLeft') {
+          if (now - lastStepAt.current < 320) return;
+          lastStepAt.current = now;
           absAudio.playPageTurn('prev');
           stepManual(-1);
         }
@@ -125,27 +244,61 @@ export function PortfolioHud() {
       }
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        if (state.activeScreen === 'hero') {
-          absAudio.playSnap();
-          setScreen('shelf');
+        lastWheelAt = now;
+        wheelSeenInFrame = true;
+        if (wheelLocked && lockDir === 1) {
+          ensureUnlockWatch();
+          return;
         }
+        wheelLocked = true;
+        lockDir = 1;
+        wheelAccum = 0;
+        idleFrames = 0;
+        lastStepAt.current = now;
+        ensureUnlockWatch();
+        const cue = stepScroll(1);
+        playScrollCue(cue);
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        if (state.activeScreen === 'shelf') {
-          absAudio.playSnap();
-          setScreen('hero');
+        lastWheelAt = now;
+        wheelSeenInFrame = true;
+        if (wheelLocked && lockDir === -1) {
+          ensureUnlockWatch();
+          return;
         }
+        wheelLocked = true;
+        lockDir = -1;
+        wheelAccum = 0;
+        idleFrames = 0;
+        lastStepAt.current = now;
+        ensureUnlockWatch();
+        const cue = stepScroll(-1);
+        playScrollCue(cue);
       }
     };
 
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      stopUnlockWatch();
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [closeModal, setScreen, stepManual]);
+  }, [closeModal, setScreen, stepManual, stepScroll]);
 
   const project = getProjectById(activeProjectId);
+
+  const handleJumpHeroStage = (targetStage: HeroStage) => {
+    const prevStage = heroStage;
+    if (activeScreen === 'hero' && prevStage === targetStage) return;
+    if (prevStage <= 1 && targetStage >= 2) {
+      absAudio.playBoxSlide(true);
+    } else if (prevStage >= 2 && targetStage <= 1) {
+      absAudio.playBoxSlide(false);
+    } else {
+      absAudio.playSnap();
+    }
+    setHeroStage(targetStage);
+  };
 
   const handleCopyEmail = () => {
     void navigator.clipboard?.writeText(DESIGNER_PROFILE.email);
@@ -170,6 +323,9 @@ export function PortfolioHud() {
     e.currentTarget.reset();
     setTimeout(() => setContactSent(false), 3800);
   };
+
+  const activePrompt =
+    hoveredLabel ?? (activeScreen === 'hero' ? STAGE_HINTS[heroStage] : null);
 
   return (
     <div className="hud-layer" aria-label="Portfolio Header and Manual Sheets">
@@ -205,7 +361,7 @@ export function PortfolioHud() {
                 className="topbar-link muted-brand"
                 onClick={() => {
                   absAudio.playSnap();
-                  setScreen('hero');
+                  setScreen('hero', 3);
                 }}
               >
                 made.by.om
@@ -256,8 +412,12 @@ export function PortfolioHud() {
                 type="button"
                 className="topbar-brand-btn"
                 onClick={() => {
-                  absAudio.playSnap();
-                  setScreen('hero');
+                  if (activeScreen === 'hero') {
+                    handleJumpHeroStage(heroStage === 0 ? 3 : 0);
+                  } else {
+                    absAudio.playSnap();
+                    setScreen('hero', 3);
+                  }
                 }}
               >
                 <TinyBrickMark dark={activeScreen === 'hero'} />
@@ -265,6 +425,24 @@ export function PortfolioHud() {
               </button>
               <span className="brand-set-stamp">{DESIGNER_PROFILE.setTag}</span>
             </div>
+
+            {/* Quiet Spot-Stop Step Indicator in Center Top Margin on Home Page */}
+            {activeScreen === 'hero' && (
+              <nav className="hero-stop-rail" aria-label="Unboxing Scroll Stops">
+                {HERO_STOPS.map((stop) => (
+                  <button
+                    key={stop.stage}
+                    id={`hero-stop-${stop.stage}`}
+                    type="button"
+                    className={`hero-stop-btn ${heroStage === stop.stage ? 'active' : ''}`}
+                    aria-current={heroStage === stop.stage ? 'step' : undefined}
+                    onClick={() => handleJumpHeroStage(stop.stage)}
+                  >
+                    {stop.label}
+                  </button>
+                ))}
+              </nav>
+            )}
 
             <nav className="topbar-nav" aria-label="Primary Navigation">
               <button
@@ -319,14 +497,14 @@ export function PortfolioHud() {
         )}
       </header>
 
-      {/* SUBTLE PRINTED HOVER CALLOUT (NO BOTTOM BAR, NO DARK GLASS) */}
-      {hoveredLabel && !activeModal && (
+      {/* SUBTLE PRINTED HOVER / UNBOX CALLOUT (DISAPPEARS AT STAGE 3 UNLESS HOVERING) */}
+      {activePrompt && !activeModal && (
         <div
           className={`manual-hover-tag ${activeScreen === 'hero' ? 'hero-dark' : ''} ${activeScreen === 'case-study' ? 'left-stage' : ''}`}
           role="status"
           aria-live="polite"
         >
-          {hoveredLabel}
+          {activePrompt}
         </div>
       )}
 
